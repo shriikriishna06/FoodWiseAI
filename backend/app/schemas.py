@@ -55,11 +55,3 @@ class DecisionRequest(BaseModel):
 
 class WasteQueryRequest(BaseModel):
     query: str
-
-class ChatMessage(BaseModel):
-    role: str # user or assistant
-    content: str
-
-class ChatRequest(BaseModel):
-    message: str
-    history: Optional[List[ChatMessage]] = []

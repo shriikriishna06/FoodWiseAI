@@ -2,31 +2,20 @@ import React from 'react';
 import {
   LayoutDashboard,
   BrainCircuit,
-  CalendarDays,
   TrendingDown,
   Database,
-  Bot,
   FileText,
-  History,
-  ShieldCheck,
-  Info,
   Leaf,
-  LogOut,
   ChevronRight
 } from 'lucide-react';
 
-export default function Sidebar({ currentPage, setCurrentPage, currentUser, onLogout, mobileOpen, setMobileOpen }) {
+export default function Sidebar({ currentPage, setCurrentPage, currentUser, mobileOpen, setMobileOpen }) {
   const navItems = [
-    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-    { id: 'predictor', label: 'Food Demand Predictor', icon: BrainCircuit, badge: 'AI' },
-    { id: 'tomorrow', label: 'Tomorrow Planner', icon: CalendarDays },
-    { id: 'waste-analysis', label: 'Food Waste Analysis', icon: TrendingDown },
-    { id: 'historical-data', label: 'Historical Data', icon: Database },
-    { id: 'assistant', label: 'AI Assistant', icon: Bot, badge: 'Chat' },
-    { id: 'weekly-report', label: 'Weekly AI Report', icon: FileText },
-    { id: 'history', label: 'Recommendations History', icon: History },
-    { id: 'responsible-ai', label: 'Responsible AI', icon: ShieldCheck },
-    { id: 'about', label: 'About Project', icon: Info }
+    { id: 'dashboard', label: 'Overview', icon: LayoutDashboard },
+    { id: 'predictor', label: 'Plan Meals', icon: BrainCircuit },
+    { id: 'historical-data', label: 'Canteen Records', icon: Database },
+    { id: 'waste-analysis', label: 'Waste & Trends', icon: TrendingDown },
+    { id: 'weekly-report', label: 'Weekly Report', icon: FileText }
   ];
 
   return (
@@ -57,19 +46,6 @@ export default function Sidebar({ currentPage, setCurrentPage, currentUser, onLo
               FOODWISE <span className="text-emerald-400 font-extrabold text-xs bg-emerald-500/10 px-1.5 py-0.5 rounded border border-emerald-500/20">AI</span>
             </h1>
             <p className="text-[11px] text-slate-400 mt-1">Smarter Food Planning. Less Waste.</p>
-          </div>
-        </div>
-
-        {/* SDG Badges Header */}
-        <div className="px-4 py-2 bg-slate-900/60 border-b border-slate-800/60 flex items-center justify-between text-[11px]">
-          <span className="text-slate-400 font-medium">1M1B / IBM Internship</span>
-          <div className="flex items-center gap-1">
-            <span className="bg-amber-600/30 text-amber-300 font-bold px-1.5 py-0.5 rounded border border-amber-500/30" title="SDG 12 Responsible Consumption">
-              SDG 12
-            </span>
-            <span className="bg-emerald-700/30 text-emerald-300 font-bold px-1.5 py-0.5 rounded border border-emerald-500/30" title="SDG 13 Climate Action">
-              SDG 13
-            </span>
           </div>
         </div>
 
@@ -108,20 +84,13 @@ export default function Sidebar({ currentPage, setCurrentPage, currentUser, onLo
           })}
         </nav>
 
-        {/* User Footer & Role Switcher */}
+        {/* Manager profile */}
         <div className="p-3 border-t border-slate-800/80 bg-slate-950">
           <div className="bg-slate-900/80 border border-slate-800 rounded-lg p-2.5 flex items-center justify-between">
             <div className="truncate pr-2">
-              <p className="text-xs font-semibold text-slate-200 truncate">{currentUser?.name || 'Alex Morgan'}</p>
-              <p className="text-[10px] text-emerald-400 font-medium truncate">{currentUser?.role || 'College Canteen Manager'}</p>
+              <p className="text-xs font-semibold text-slate-200 truncate">{currentUser?.name || 'Canteen Manager'}</p>
+              <p className="text-[10px] text-emerald-400 font-medium truncate">{currentUser?.role || 'Manager'}</p>
             </div>
-            <button
-              onClick={onLogout}
-              className="text-slate-400 hover:text-rose-400 p-1 rounded hover:bg-slate-800 transition"
-              title="Switch User / Logout"
-            >
-              <LogOut className="w-4 h-4" />
-            </button>
           </div>
         </div>
       </aside>

@@ -16,10 +16,6 @@ def migrate_db():
         
         if "evidence" not in column_names:
             conn.execute(text("ALTER TABLE recommendations ADD COLUMN evidence TEXT"))
-        if "is_granite_powered" not in column_names:
-            conn.execute(text("ALTER TABLE recommendations ADD COLUMN is_granite_powered BOOLEAN DEFAULT 0"))
-        if "granite_model" not in column_names:
-            conn.execute(text("ALTER TABLE recommendations ADD COLUMN granite_model VARCHAR"))
         conn.commit()
 
 def seed_database():
@@ -64,13 +60,11 @@ def seed_recommendations(db: Session):
             "recommended_preparation": 851,
             "expected_surplus": 41,
             "safety_buffer": 5.0,
-            "explanation": "Calculated based on historical 90.0% Thursday consumption rate + 5.0% safety buffer. IBM Granite model interprets waste risk.",
+            "explanation": "Calculated from historical Thursday consumption and a 5.0% safety buffer.",
             "assumptions": "Historical student attendance and meal consumption patterns are representative.",
             "uncertainty": "Actual demand may differ due to unexpected student attendance variations.",
             "suggested_action": "Use recommendation as a baseline estimate. Review headcount at 10am before final batch cooking.",
             "evidence": '["Expected attendance: 900", "Historical consumption rate: 90.0%"]',
-            "is_granite_powered": False,
-            "granite_model": "ibm/granite-3-8b-instruct",
             "waste_risk": "Moderate",
             "final_decision": "ACCEPT",
             "final_quantity": 851,
@@ -91,8 +85,6 @@ def seed_recommendations(db: Session):
             "uncertainty": "External visitors may alter consumption slightly.",
             "suggested_action": "Prepare initial batch of 800 meals, cook remainder dynamically during peak lunch hour.",
             "evidence": '["Expected attendance: 1050", "Tech Fest Event"]',
-            "is_granite_powered": False,
-            "granite_model": "ibm/granite-3-8b-instruct",
             "waste_risk": "Low",
             "final_decision": "MODIFY",
             "final_quantity": 1000,

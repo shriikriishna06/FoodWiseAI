@@ -5,25 +5,20 @@ import {
   TrendingDown,
   AlertCircle,
   Sparkles,
-  ArrowRight,
   CheckCircle2,
   Edit3,
   XCircle,
-  Lightbulb,
-  FileText,
-  Cpu,
-  ShieldCheck
 } from 'lucide-react';
 import {
   LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend
 } from 'recharts';
 import MetricCard from '../components/MetricCard';
-import AIStatusBadge from '../components/AIStatusBadge';
 import { fetchDashboardStats, submitHumanDecision } from '../services/api';
 
 export default function Dashboard({ setCurrentPage }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState('');
   const [decisionState, setDecisionState] = useState(null);
   const [modifyModalOpen, setModifyModalOpen] = useState(false);
   const [modifyQty, setModifyQty] = useState(850);
@@ -33,6 +28,7 @@ export default function Dashboard({ setCurrentPage }) {
   const loadStats = async () => {
     try {
       setLoading(true);
+      setErrorMessage('');
       const res = await fetchDashboardStats();
       setData(res);
       if (res.latest_recommendation) {
@@ -40,6 +36,7 @@ export default function Dashboard({ setCurrentPage }) {
       }
     } catch (err) {
       console.error(err);
+      setErrorMessage(err.message || 'Unable to load canteen overview.');
     } finally {
       setLoading(false);
     }
@@ -67,37 +64,37 @@ export default function Dashboard({ setCurrentPage }) {
       <div className="flex items-center justify-center min-h-[60vh]">
         <div className="flex items-center gap-3 text-emerald-400">
           <div className="w-5 h-5 border-2 border-emerald-400 border-t-transparent rounded-full animate-spin" />
-          <span className="text-xs font-semibold">Loading FoodWise AI Dashboard...</span>
+          <span className="text-xs font-semibold">Loading canteen overview...</span>
         </div>
       </div>
     );
   }
 
-  const cards = data?.cards || {
-    expected_attendance: 900,
-    recommended_preparation: 850,
-    estimated_consumption: 810,
-    expected_surplus: 40
-  };
+  if (errorMessage) {
+    return (
+      <div role="alert" className="bg-slate-900 border border-rose-500/30 rounded-2xl p-6 text-center">
+        <p className="text-sm text-rose-300">{errorMessage}</p>
+        <button
+          onClick={loadStats}
+          className="mt-4 bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-semibold px-4 py-2 rounded-lg"
+        >
+          Try again
+        </button>
+      </div>
+    );
+  }
 
+  const cards = data?.cards || {};
   const latestRec = data?.latest_recommendation;
-  const aiStatus = data?.ai_status || data?.granite_status || { connected: false, provider: "gemini", model: "gemini-2.5-flash" };
-
   return (
     <div className="space-y-6">
       {/* Page Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-2xl font-bold text-slate-100 tracking-tight">FOODWISE AI</h1>
-            <span className="bg-emerald-500/10 text-emerald-400 text-xs font-bold px-2.5 py-0.5 rounded border border-emerald-500/20">
-              Live Decision Support
-            </span>
-
-            {/* Dynamic AI Provider Status Badge */}
-            <AIStatusBadge statusObj={aiStatus} />
+            <h1 className="text-2xl font-bold text-slate-100 tracking-tight">Canteen overview</h1>
           </div>
-          <p className="text-sm text-slate-400 mt-1">"Smarter Food Planning. Less Waste." • 1M1B Internship with IBM SkillsBuild</p>
+          <p className="text-sm text-slate-400 mt-1">A quick view of meal planning and recorded food waste.</p>
         </div>
 
         <div className="flex items-center gap-2">
@@ -105,90 +102,64 @@ export default function Dashboard({ setCurrentPage }) {
             onClick={() => setCurrentPage('predictor')}
             className="flex items-center gap-2 bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold text-xs px-4 py-2.5 rounded-xl transition shadow-lg shadow-emerald-500/15"
           >
-            <Sparkles className="w-4 h-4" />
-            <span>Plan Today's Food</span>
-          </button>
-
-          <button
-            onClick={() => setCurrentPage('weekly-report')}
-            className="flex items-center gap-2 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold px-3 py-2.5 rounded-xl transition"
-          >
-            <FileText className="w-4 h-4 text-purple-400" />
-            <span>Weekly Report</span>
+            <UtensilsCrossed className="w-4 h-4" />
+            <span>Plan meals</span>
           </button>
         </div>
       </div>
 
-      {/* Prominent Decision Support Notice */}
-      <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-3.5 flex items-start gap-3 text-xs text-amber-200 shadow-sm">
-        <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-        <div className="flex-1">
-          <span className="font-bold text-amber-300">HUMAN-IN-THE-LOOP MANDATE: </span>
-          <span>{data?.header?.notice || "AI-generated recommendation. Final preparation decision remains with the canteen manager."}</span>
-        </div>
-      </div>
-
-      {/* 4 Main Metric Cards (Calculated) */}
+      {/* Current planning metrics */}
       <div className="space-y-2">
         <div className="flex items-center justify-between text-xs px-1">
           <span className="font-bold text-slate-400 uppercase tracking-wider text-[11px] flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-emerald-400" />
-            CALCULATED DEMAND ESTIMATES (DETERMINISTIC ENGINE)
+            Meal forecast
           </span>
-          <span className="text-slate-500 text-[10px]">Formula: Expected Attendance × Consumption Rate + Buffer</span>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <MetricCard
             title="Expected Attendance"
-            value={cards.expected_attendance}
-            unit="students"
-            subtitle="Calculated turnout baseline"
+            value={cards.expected_attendance ?? "—"}
+            unit={cards.expected_attendance == null ? "" : "students"}
+            subtitle={latestRec ? "Expected for the selected day" : "Create a plan to see a forecast"}
             icon={Users}
             color="blue"
           />
           <MetricCard
             title="Recommended Preparation"
-            value={cards.recommended_preparation}
-            unit="meals"
-            subtitle="Includes safety buffer"
+            value={cards.recommended_preparation ?? "—"}
+            unit={cards.recommended_preparation == null ? "" : "meals"}
+            subtitle={latestRec ? "Suggested amount to cook" : "Create a plan to see a suggestion"}
             icon={UtensilsCrossed}
             color="emerald"
           />
           <MetricCard
             title="Estimated Consumption"
-            value={cards.estimated_consumption}
-            unit="meals"
-            subtitle="Based on historical rate"
+            value={cards.estimated_consumption ?? "—"}
+            unit={cards.estimated_consumption == null ? "" : "meals"}
+            subtitle={latestRec ? "Estimated from past records" : "No estimate yet"}
             icon={TrendingDown}
             color="purple"
           />
           <MetricCard
             title="Expected Surplus"
-            value={cards.expected_surplus}
-            unit="meals"
-            subtitle="Buffer to prevent shortages"
+            value={cards.expected_surplus ?? "—"}
+            unit={cards.expected_surplus == null ? "" : "meals"}
+            subtitle={latestRec ? "Preparation buffer above expected servings" : "No estimate yet"}
             icon={AlertCircle}
             color="amber"
           />
         </div>
       </div>
 
-      {/* Latest AI Recommendation & Human Review */}
+      {/* Latest meal plan and manager review */}
+      {latestRec ? (
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-3">
           <div className="flex items-center gap-2">
             <Sparkles className="w-5 h-5 text-emerald-400" />
-            <h3 className="text-base font-bold text-slate-100">Latest AI Demand Recommendation</h3>
-            {aiStatus.connected ? (
-              <span className="bg-blue-500/20 text-blue-300 text-[10px] font-bold px-2 py-0.5 rounded border border-blue-500/30">
-                Powered by {aiStatus.provider === 'granite' ? 'IBM Granite' : aiStatus.provider === 'gemini' ? 'Google Gemini' : 'AI Engine'}
-              </span>
-            ) : (
-              <span className="bg-amber-500/20 text-amber-300 text-[10px] font-bold px-2 py-0.5 rounded border border-amber-500/30">
-                Deterministic Fallback Active
-              </span>
-            )}
+            <h3 className="text-base font-bold text-slate-100">Latest meal plan</h3>
           </div>
           <div className="flex items-center gap-2">
             <span className="text-xs text-slate-400">Status:</span>
@@ -205,42 +176,24 @@ export default function Dashboard({ setCurrentPage }) {
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 bg-slate-950/60 p-4 rounded-xl border border-slate-800">
           <div>
-            <p className="text-[11px] font-bold text-slate-400 uppercase">CALCULATED</p>
-            <p className="text-sm font-semibold text-slate-200 mt-0.5">{latestRec?.day_of_week || 'Today'} • {latestRec?.menu || 'Rice, Sambar, Chicken Curry'}</p>
+            <p className="text-[11px] font-bold text-slate-400 uppercase">Day and menu</p>
+            <p className="text-sm font-semibold text-slate-200 mt-0.5">{latestRec.day_of_week} • {latestRec.menu}</p>
           </div>
           <div>
-            <p className="text-[11px] font-bold text-emerald-400 uppercase">CALCULATED PREP</p>
-            <p className="text-lg font-bold text-emerald-400">{latestRec?.recommended_preparation || 850} meals</p>
+            <p className="text-[11px] font-bold text-emerald-400 uppercase">Prepare</p>
+            <p className="text-lg font-bold text-emerald-400">{latestRec.recommended_preparation} meals</p>
           </div>
           <div>
-            <p className="text-[11px] font-bold text-amber-400 uppercase">CALCULATED SURPLUS</p>
-            <p className="text-sm font-semibold text-amber-400">{latestRec?.expected_surplus || 40} surplus meals</p>
+            <p className="text-[11px] font-bold text-amber-400 uppercase">Extra meals</p>
+            <p className="text-sm font-semibold text-amber-400">{latestRec.expected_surplus} meals</p>
           </div>
-        </div>
-
-        {/* Dynamic AI Analysis Block */}
-        <div className="text-xs bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="font-bold text-blue-400 uppercase text-[11px] flex items-center gap-1.5">
-              <Cpu className="w-3.5 h-3.5" />
-              {aiStatus.connected
-                ? (aiStatus.provider === 'granite' ? 'IBM GRANITE ANALYSIS & EXPLANATION' : 'GEMINI AI ANALYSIS & EXPLANATION')
-                : 'DETERMINISTIC FALLBACK ANALYSIS'}
-            </span>
-            <span className="text-[10px] text-slate-400">
-              {aiStatus.connected ? `Model: ${aiStatus.model}` : 'Deterministic Fallback Active'}
-            </span>
-          </div>
-          <p className="text-slate-300 leading-relaxed font-sans pt-1">
-            {latestRec?.explanation || "Calculated using historical consumption rates multiplied by expected student turnout with configurable safety buffer. AI model interpretation provides context on uncertainty and operational prep steps."}
-          </p>
         </div>
 
         {/* Human Review Decision Buttons */}
         <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
           <span className="text-xs font-bold text-amber-400 flex items-center gap-1.5">
             <AlertCircle className="w-4 h-4" />
-            AI recommendation – human review required. Select final action:
+            Review the meal plan and choose an action:
           </span>
 
           <div className="flex items-center gap-2">
@@ -253,12 +206,12 @@ export default function Dashboard({ setCurrentPage }) {
               }`}
             >
               <CheckCircle2 className="w-4 h-4" />
-              <span>ACCEPT ({latestRec?.recommended_preparation || 850} Meals)</span>
+              <span>Use plan ({latestRec.recommended_preparation} meals)</span>
             </button>
 
             <button
               onClick={() => {
-                setModifyQty(latestRec?.recommended_preparation || 850);
+                setModifyQty(latestRec.recommended_preparation);
                 setModifyModalOpen(true);
               }}
               className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold transition ${
@@ -268,7 +221,7 @@ export default function Dashboard({ setCurrentPage }) {
               }`}
             >
               <Edit3 className="w-4 h-4" />
-              <span>MODIFY</span>
+              <span>Modify</span>
             </button>
 
             <button
@@ -280,11 +233,25 @@ export default function Dashboard({ setCurrentPage }) {
               }`}
             >
               <XCircle className="w-4 h-4" />
-              <span>REJECT</span>
+              <span>Reject</span>
             </button>
           </div>
         </div>
-      </div>
+        </div>
+      ) : (
+        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h3 className="text-base font-bold text-slate-100">No meal plan yet</h3>
+            <p className="text-xs text-slate-400 mt-1">Create a plan to see a forecast here.</p>
+          </div>
+          <button
+            onClick={() => setCurrentPage('predictor')}
+            className="bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold text-xs px-4 py-2.5 rounded-xl transition"
+          >
+            Plan meals
+          </button>
+        </div>
+      )}
 
       {/* Charts Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -295,9 +262,6 @@ export default function Dashboard({ setCurrentPage }) {
               <h3 className="text-base font-bold text-slate-100">Food Waste Trend over Time</h3>
               <p className="text-xs text-slate-400">Daily wasted meals recorded across canteen operational days</p>
             </div>
-            <span className="text-xs font-semibold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
-              SDG 12 Metric
-            </span>
           </div>
 
           <div className="h-64 w-full">
@@ -320,9 +284,6 @@ export default function Dashboard({ setCurrentPage }) {
               <h3 className="text-base font-bold text-slate-100">Meals Prepared vs Meals Served</h3>
               <p className="text-xs text-slate-400">Comparison of kitchen output vs actual student consumption</p>
             </div>
-            <span className="text-xs font-semibold text-blue-400 bg-blue-500/10 px-2 py-0.5 rounded border border-blue-500/20">
-              Efficiency Gap
-            </span>
           </div>
 
           <div className="h-64 w-full">
@@ -385,7 +346,7 @@ export default function Dashboard({ setCurrentPage }) {
           <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 max-w-md w-full space-y-4 shadow-2xl">
             <h3 className="text-base font-bold text-slate-100 flex items-center gap-2">
               <XCircle className="w-5 h-5 text-rose-400" />
-              Reject AI Recommendation
+              Reject this meal plan
             </h3>
             <p className="text-xs text-slate-400">Optionally provide a reason for rejecting this recommendation:</p>
 

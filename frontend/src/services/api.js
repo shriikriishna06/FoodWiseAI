@@ -11,34 +11,6 @@ export async function fetchDashboardStats() {
   }
 }
 
-export async function fetchAIStatus() {
-  try {
-    const res = await fetch(`${API_BASE}/ai/status`);
-    if (!res.ok) throw new Error("Failed to fetch AI status");
-    return await res.json();
-  } catch (err) {
-    console.error("API error:", err);
-    throw err;
-  }
-}
-
-export async function fetchGeminiStatus() {
-  try {
-    const res = await fetch(`${API_BASE}/gemini/status`);
-    if (!res.ok) throw new Error("Failed to fetch Gemini status");
-    return await res.json();
-  } catch (err) {
-    console.error("API error:", err);
-    throw err;
-  }
-}
-
-export async function resetDemoData() {
-  const res = await fetch(`${API_BASE}/demo/reset`, { method: "POST" });
-  if (!res.ok) throw new Error("Failed to reset demo data");
-  return await res.json();
-}
-
 export async function runPredictor(payload) {
   const res = await fetch(`${API_BASE}/predict`, {
     method: "POST",
@@ -49,16 +21,6 @@ export async function runPredictor(payload) {
     const errData = await res.json();
     throw new Error(errData.detail || "Prediction request failed");
   }
-  return await res.json();
-}
-
-export async function runTomorrowPlanner(payload) {
-  const res = await fetch(`${API_BASE}/planner`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  if (!res.ok) throw new Error("Planner request failed");
   return await res.json();
 }
 
@@ -111,25 +73,9 @@ export async function askWasteAnalysisQuery(query) {
   return await res.json();
 }
 
-export async function sendChatMessage(message, history = []) {
-  const res = await fetch(`${API_BASE}/assistant/chat`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ message, history }),
-  });
-  if (!res.ok) throw new Error("Chat request failed");
-  return await res.json();
-}
-
 export async function fetchWeeklyReport() {
   const res = await fetch(`${API_BASE}/reports/weekly`);
   if (!res.ok) throw new Error("Failed to generate weekly report");
-  return await res.json();
-}
-
-export async function fetchRecommendations() {
-  const res = await fetch(`${API_BASE}/recommendations`);
-  if (!res.ok) throw new Error("Failed to fetch recommendations");
   return await res.json();
 }
 

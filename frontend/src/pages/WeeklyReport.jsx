@@ -2,25 +2,71 @@ import React, { useState, useEffect } from 'react';
 import {
   FileText,
   Printer,
-  Sparkles,
-  TrendingDown,
-  AlertCircle,
-  CheckCircle2,
-  Cpu
+  Sparkles
 } from 'lucide-react';
 import { fetchWeeklyReport } from '../services/api';
+
+function formatReportText(text) {
+  return text.split(/(\*\*.*?\*\*)/g).map((part, index) => {
+    if (part.startsWith('**') && part.endsWith('**')) {
+      return <strong key={index} className="font-semibold text-slate-100 print:text-slate-900">{part.slice(2, -2)}</strong>;
+    }
+    return part;
+  });
+}
+
+function ReportContent({ content }) {
+  return (
+    <div className="space-y-3 pt-1">
+      {content.split('\n').map((line, index) => {
+        const trimmedLine = line.trim();
+        if (!trimmedLine) return null;
+
+        const heading = trimmedLine.match(/^#{1,3}\s+(.+)$/);
+        if (heading) {
+          return (
+            <h4 key={index} className="pt-2 text-[11px] font-bold uppercase tracking-wide text-blue-300 first:pt-0 print:text-slate-700">
+              {heading[1]}
+            </h4>
+          );
+        }
+
+        const bullet = trimmedLine.match(/^[-*]\s+(.+)$/);
+        const numbered = trimmedLine.match(/^\d+\.\s+(.+)$/);
+        const listText = bullet?.[1] || numbered?.[1];
+        if (listText) {
+          return (
+            <p key={index} className="flex gap-2 pl-1 text-slate-300 print:text-slate-700">
+              <span className="text-emerald-400 print:text-slate-500">{numbered ? `${trimmedLine.match(/^\d+/)[0]}.` : '•'}</span>
+              <span>{formatReportText(listText)}</span>
+            </p>
+          );
+        }
+
+        return (
+          <p key={index} className="text-slate-300 print:text-slate-700">
+            {formatReportText(trimmedLine)}
+          </p>
+        );
+      })}
+    </div>
+  );
+}
 
 export default function WeeklyReport() {
   const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState('');
 
   const loadReport = async () => {
     try {
       setLoading(true);
+      setErrorMessage('');
       const res = await fetchWeeklyReport();
       setReport(res);
     } catch (err) {
       console.error(err);
+      setErrorMessage(err.message || 'Unable to load the weekly summary.');
     } finally {
       setLoading(false);
     }
@@ -39,20 +85,27 @@ export default function WeeklyReport() {
       <div className="flex items-center justify-center min-h-[60vh]">
         <div className="flex items-center gap-3 text-purple-400">
           <div className="w-5 h-5 border-2 border-purple-400 border-t-transparent rounded-full animate-spin" />
-          <span className="text-xs font-semibold">Generating Weekly AI Executive Report...</span>
+          <span className="text-xs font-semibold">Preparing the weekly summary...</span>
         </div>
       </div>
     );
   }
 
-  const metrics = report?.metrics || {
-    total_prepared: 5800,
-    total_served: 5420,
-    total_wasted: 380,
-    avg_waste_percentage: 6.55,
-    highest_waste_day: "Thursday",
-    lowest_waste_day: "Saturday"
-  };
+  if (errorMessage || !report) {
+    return (
+      <div role="alert" className="bg-slate-900 border border-rose-500/30 rounded-2xl p-6 text-center max-w-xl mx-auto">
+        <p className="text-sm text-rose-300">{errorMessage || 'No weekly summary is available.'}</p>
+        <button
+          onClick={loadReport}
+          className="mt-4 bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-semibold px-4 py-2 rounded-lg"
+        >
+          Try again
+        </button>
+      </div>
+    );
+  }
+
+  const metrics = report.metrics;
 
   return (
     <div className="space-y-6 max-w-4xl mx-auto">
@@ -64,14 +117,10 @@ export default function WeeklyReport() {
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="text-2xl font-bold text-slate-100 tracking-tight">Weekly AI Summary Report</h1>
-              <span className="bg-blue-500/10 text-blue-400 text-xs font-bold px-2 py-0.5 rounded border border-blue-500/20 flex items-center gap-1">
-                <Cpu className="w-3.5 h-3.5" />
-                <span>{report?.ai_provider === 'gemini' ? 'Google Gemini AI' : report?.ai_provider === 'granite' ? 'IBM Granite AI' : 'Deterministic Engine'}</span>
-              </span>
+              <h1 className="text-2xl font-bold text-slate-100 tracking-tight">Weekly canteen summary</h1>
             </div>
             <p className="text-xs text-slate-400 mt-0.5">
-              Automated executive intelligence report for college canteen management and administration.
+              A weekly summary of meals prepared, served, and wasted.
             </p>
           </div>
         </div>
@@ -91,21 +140,21 @@ export default function WeeklyReport() {
         <div className="border-b border-slate-800 pb-5 flex justify-between items-start">
           <div>
             <span className="text-[10px] font-bold text-purple-400 uppercase tracking-widest bg-purple-500/10 px-2 py-0.5 rounded border border-purple-500/20">
-              CONFIDENTIAL EXECUTIVE REPORT
+              WEEKLY SUMMARY
             </span>
-            <h2 className="text-xl font-bold text-slate-100 tracking-tight mt-2">{report?.title || "WEEKLY FOOD WASTE SUMMARY & AI INSIGHTS"}</h2>
-            <p className="text-xs text-slate-400 mt-1">{report?.subtitle || `FoodWise AI Decision-Support System • Powered by ${report?.ai_provider === 'gemini' ? 'Google Gemini' : report?.ai_provider === 'granite' ? 'IBM Granite' : 'Deterministic Engine'}`}</p>
+            <h2 className="text-xl font-bold text-slate-100 tracking-tight mt-2">{report?.title || "WEEKLY FOOD WASTE SUMMARY"}</h2>
+            <p className="text-xs text-slate-400 mt-1">{report?.subtitle || "College canteen meal and waste records"}</p>
           </div>
           <div className="text-right text-xs text-slate-400">
             <p>Generated: <strong className="text-slate-200">{new Date().toISOString().split('T')[0]}</strong></p>
-            <p className="text-[11px] text-emerald-400 mt-0.5 font-medium">SDG 12 & 13 Audited</p>
+            <p className="text-[11px] text-emerald-400 mt-0.5 font-medium">Based on recorded data</p>
           </div>
         </div>
 
         {/* 6 Key Summary Cards (Calculated) */}
         <div className="space-y-1">
           <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
-            [ CALCULATED METRICS ]
+            Weekly totals
           </span>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             <div className="bg-slate-950/70 border border-slate-800 p-3.5 rounded-xl text-center">
@@ -140,33 +189,28 @@ export default function WeeklyReport() {
           </div>
         </div>
 
-        {/* AI Generated Analysis Content */}
+        {/* Report notes */}
         <div className="bg-slate-950 p-5 rounded-xl border border-blue-500/30 space-y-3 text-xs">
           <div className="flex items-center justify-between border-b border-slate-800 pb-2">
             <h3 className="font-bold text-blue-400 flex items-center gap-1.5 uppercase tracking-wide">
-              <Cpu className="w-4 h-4 text-blue-400" />
-              {report?.ai_provider === 'gemini' ? '[ GEMINI EXECUTIVE REPORT ]' : report?.ai_provider === 'granite' ? '[ IBM GRANITE EXECUTIVE REPORT ]' : '[ EXECUTIVE REPORT ]'}
+              <Sparkles className="w-4 h-4 text-blue-400" />
+              Summary and observations
             </h3>
-            <span className="text-[10px] bg-blue-500/20 text-blue-300 font-bold px-2 py-0.5 rounded">
-              {report?.is_ai_powered ? `Model: ${report?.ai_model || report?.granite_model}` : 'Deterministic Baseline'}
-            </span>
           </div>
 
           {report?.content ? (
-            <div className="text-slate-200 whitespace-pre-line leading-relaxed font-sans pt-1">
-              {report.content}
-            </div>
+            <ReportContent content={report.content} />
           ) : (
             <div className="space-y-4">
               <div className="space-y-1">
-                <h4 className="font-bold text-emerald-400 uppercase text-[11px]">AI Empirical Observation</h4>
+                <h4 className="font-bold text-emerald-400 uppercase text-[11px]">Observation</h4>
                 <p className="text-slate-300 leading-relaxed">
                   {report?.ai_observation || `The available records show that ${metrics.highest_waste_day} had the highest recorded food waste during this period.`}
                 </p>
               </div>
 
               <div className="space-y-1">
-                <h4 className="font-bold text-amber-400 uppercase text-[11px]">Data-Backed Explanation & Limitations</h4>
+                <h4 className="font-bold text-amber-400 uppercase text-[11px]">Possible explanation</h4>
                 <p className="text-slate-300 leading-relaxed">
                   {report?.possible_explanation || "The available data alone establishes that food waste was highest on this day. Additional information such as student headcount changes or menu preference ratings would be needed to prove exact qualitative root causes."}
                 </p>
@@ -187,10 +231,10 @@ export default function WeeklyReport() {
           )}
         </div>
 
-        {/* Signature & Responsible AI Footer */}
+        {/* Report footer */}
         <div className="pt-6 border-t border-slate-800 flex flex-col sm:flex-row justify-between items-center text-[11px] text-slate-500 gap-2">
-          <p>FoodWise AI System • Human-in-the-Loop decision support</p>
-          <p>Submitted for 1M1B Virtual Internship • IBM SkillsBuild & AICTE</p>
+          <p>FoodWise AI • Canteen meal and waste records</p>
+          <p>FoodWise AI — College Canteen Sustainability Project</p>
         </div>
       </div>
     </div>

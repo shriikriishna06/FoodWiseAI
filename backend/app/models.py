@@ -43,8 +43,6 @@ class Recommendation(Base):
     uncertainty = Column(Text, nullable=True)
     suggested_action = Column(Text, nullable=True)
     evidence = Column(Text, nullable=True)
-    is_granite_powered = Column(Boolean, default=False)
-    granite_model = Column(String, nullable=True)
     waste_risk = Column(String, default="Low") # Low, Moderate, High
     final_decision = Column(String, default="PENDING") # PENDING, ACCEPT, MODIFY, REJECT
     final_quantity = Column(Integer, nullable=True)

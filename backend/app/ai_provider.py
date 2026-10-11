@@ -1,12 +1,8 @@
 import os
-import logging
 from abc import ABC, abstractmethod
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any
 
 from app.gemini_service import gemini_service
-from app import granite_service
-
-logger = logging.getLogger("foodwise.ai_provider")
 
 class AIProvider(ABC):
     @abstractmethod
@@ -19,10 +15,6 @@ class AIProvider(ABC):
 
     @abstractmethod
     def analyze_waste(self, records_summary: Dict[str, Any], query: str) -> Dict[str, Any]:
-        pass
-
-    @abstractmethod
-    def chat(self, message: str, db_summary: Dict[str, Any], history: List[Dict[str, str]] = None) -> Dict[str, Any]:
         pass
 
     @abstractmethod
@@ -40,47 +32,8 @@ class GeminiProvider(AIProvider):
     def analyze_waste(self, records_summary: Dict[str, Any], query: str) -> Dict[str, Any]:
         return gemini_service.analyze_waste(records_summary, query)
 
-    def chat(self, message: str, db_summary: Dict[str, Any], history: List[Dict[str, str]] = None) -> Dict[str, Any]:
-        return gemini_service.chat(message, db_summary, history)
-
     def generate_weekly_report(self, summary_data: Dict[str, Any]) -> Dict[str, Any]:
         return gemini_service.generate_weekly_report(summary_data)
-
-
-class GraniteProvider(AIProvider):
-    def get_status(self) -> Dict[str, Any]:
-        st = granite_service.get_granite_health()
-        st["provider"] = "granite"
-        st["configured"] = bool(granite_service.IBM_API_KEY and granite_service.IBM_PROJECT_ID)
-        return st
-
-    def analyze_demand(self, context: Dict[str, Any]) -> Dict[str, Any]:
-        res = granite_service.explain_demand_recommendation(context)
-        res["ai_provider"] = "granite"
-        res["is_ai_powered"] = res.get("is_granite_powered", False)
-        res["ai_model"] = res.get("granite_model")
-        return res
-
-    def analyze_waste(self, records_summary: Dict[str, Any], query: str) -> Dict[str, Any]:
-        res = granite_service.analyze_food_waste(records_summary, query)
-        res["ai_provider"] = "granite"
-        res["is_ai_powered"] = res.get("is_granite_powered", False)
-        res["ai_model"] = res.get("granite_model")
-        return res
-
-    def chat(self, message: str, db_summary: Dict[str, Any], history: List[Dict[str, str]] = None) -> Dict[str, Any]:
-        res = granite_service.process_granite_chat(message, db_summary, history)
-        res["ai_provider"] = "granite"
-        res["is_ai_powered"] = res.get("is_granite_powered", False)
-        res["ai_model"] = res.get("granite_model")
-        return res
-
-    def generate_weekly_report(self, summary_data: Dict[str, Any]) -> Dict[str, Any]:
-        res = granite_service.generate_weekly_report_granite(summary_data)
-        res["ai_provider"] = "granite"
-        res["is_ai_powered"] = res.get("is_granite_powered", False)
-        res["ai_model"] = res.get("granite_model")
-        return res
 
 
 class FallbackProvider(AIProvider):
@@ -144,27 +97,6 @@ class FallbackProvider(AIProvider):
             "ai_model": None
         }
 
-    def chat(self, message: str, db_summary: Dict[str, Any], history: List[Dict[str, str]] = None) -> Dict[str, Any]:
-        total_records = db_summary.get("total_records", 0)
-        avg_waste = db_summary.get("avg_waste_pct", 0.0)
-        highest_day = db_summary.get("highest_waste_day", "Thursday")
-        lowest_day = db_summary.get("lowest_waste_day", "Saturday")
-
-        reply = (
-            f"Based on {total_records} recorded canteen operating days:\n\n"
-            f"• **Highest Waste Day**: **{highest_day}**\n"
-            f"• **Lowest Waste Day**: **{lowest_day}**\n"
-            f"• **Average Waste Percentage**: **{avg_waste}%**\n\n"
-            f"*(Note: Deterministic calculation engine active.)*"
-        )
-        return {
-            "reply": reply,
-            "is_ai_powered": False,
-            "ai_provider": "fallback",
-            "ai_model": None,
-            "rag_used": False
-        }
-
     def generate_weekly_report(self, summary_data: Dict[str, Any]) -> Dict[str, Any]:
         metrics = summary_data.get("metrics", {})
         content = (
@@ -193,10 +125,6 @@ class FallbackProvider(AIProvider):
 def get_ai_provider() -> AIProvider:
     provider_setting = os.getenv("AI_PROVIDER", "gemini").strip().lower()
 
-    if provider_setting == "granite":
-        return GraniteProvider()
-    elif provider_setting == "fallback":
+    if provider_setting == "fallback":
         return FallbackProvider()
-    else:
-        # Default: gemini
-        return GeminiProvider()
+    return GeminiProvider()

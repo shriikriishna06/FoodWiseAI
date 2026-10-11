@@ -1,36 +1,61 @@
 import io
 import csv
 import json
+import logging
+from contextlib import asynccontextmanager
 from datetime import datetime
 from typing import List, Optional
 from fastapi import FastAPI, Depends, HTTPException, UploadFile, File, Response
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 
-from app.database import Base, engine, get_db
+from app.database import Base, engine, get_db, SessionLocal
 from app.models import User, CanteenRecord, Recommendation
 from app.schemas import (
     CanteenRecordCreate,
     CanteenRecordResponse,
     PredictRequest,
     DecisionRequest,
-    WasteQueryRequest,
-    ChatRequest
+    WasteQueryRequest
 )
 from app.estimator import calculate_demand_estimate
-from app import granite_service
+from app.demand_model import initialize_demand_model
 from app.gemini_service import gemini_service
 from app.ai_provider import get_ai_provider
-from app.ai_engine import generate_waste_analysis_answer, process_assistant_chat, build_records_summary
+from app.ai_engine import generate_waste_analysis_answer, build_records_summary
 from app.seed import seed_database, reset_demo_database
 
 # Create DB tables and seed initial demo data
 seed_database()
 
+
+logger = logging.getLogger("foodwise.api")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    db = SessionLocal()
+    try:
+        records = db.query(CanteenRecord).order_by(CanteenRecord.date.asc()).all()
+        model_status = initialize_demand_model(records)
+        if model_status["trained"]:
+            logger.info(
+                "Demand forecast is ready: %d historical records; typical validation error %.2f meals.",
+                model_status["training_records"],
+                model_status["validation_mae"],
+            )
+        else:
+            logger.warning("Demand forecast is not trained: %s", model_status["message"])
+    finally:
+        db.close()
+    yield
+
+
 app = FastAPI(
     title="FoodWise AI Backend API",
-    description="Smarter Food Planning. Less Waste. - Powered by Multi-Provider AI Architecture",
-    version="2.1.0"
+    description="Meal demand planning and food-waste tracking for college canteens.",
+    version="3.0.0",
+    lifespan=lifespan,
 )
 
 # Enable CORS for React frontend
@@ -46,21 +71,15 @@ app.add_middleware(
 def health_check():
     provider = get_ai_provider()
     active_status = provider.get_status()
-    granite_status = granite_service.get_granite_health()
     gemini_status = gemini_service.get_status()
     return {
         "status": "ok",
         "app": "FoodWise AI",
-        "version": "2.1.0",
+        "version": "3.0.0",
         "active_provider": active_status.get("provider", "gemini"),
         "ai_status": active_status,
-        "ibm_granite": granite_status,
         "gemini": gemini_status
     }
-
-@app.get("/api/granite/status")
-def get_granite_status():
-    return granite_service.get_granite_health()
 
 @app.get("/api/gemini/status")
 def get_gemini_status():
@@ -86,10 +105,10 @@ def get_dashboard_stats(db: Session = Depends(get_db)):
     total_wasted = sum(r.meals_wasted for r in records)
     avg_waste_pct = (total_wasted / total_prep * 100) if total_prep > 0 else 0.0
 
-    exp_attendance = latest_rec.expected_attendance if latest_rec else 900
-    rec_prep = latest_rec.recommended_preparation if latest_rec else 850
-    est_consumption = latest_rec.estimated_consumption if latest_rec else 810
-    exp_surplus = latest_rec.expected_surplus if latest_rec else 40
+    exp_attendance = latest_rec.expected_attendance if latest_rec else None
+    rec_prep = latest_rec.recommended_preparation if latest_rec else None
+    est_consumption = latest_rec.estimated_consumption if latest_rec else None
+    exp_surplus = latest_rec.expected_surplus if latest_rec else None
 
     recent_records = db.query(CanteenRecord).order_by(CanteenRecord.date.desc()).limit(10).all()
     recent_formatted = [
@@ -124,30 +143,7 @@ def get_dashboard_stats(db: Session = Depends(get_db)):
         for r in chart_records
     ]
 
-    provider = get_ai_provider()
-    active_ai_status = provider.get_status()
-    granite_health = granite_service.get_granite_health()
-    gemini_health = gemini_service.get_status()
-
-    waste_suggestions = [
-        "Implement 80/20 progressive batch cooking: prepare 80% for initial service opening and monitor headcounts.",
-        "Track day-of-week consumption rates specifically to align safety buffers dynamically.",
-        "Utilize accurate morning student check-in estimates to prevent over-preparation.",
-        "Donate unserved, temperature-controlled surplus meals to verified student food recovery drives."
-    ]
-
-    provider_name = active_ai_status.get("provider", "gemini").capitalize()
-    model_name = active_ai_status.get("model") or "Deterministic Engine"
-
     return {
-        "header": {
-            "title": "FOODWISE AI",
-            "subtitle": f"Smarter Food Planning. Less Waste. - Powered by {provider_name} ({model_name})",
-            "notice": "AI-generated recommendation. Final preparation decision remains with the canteen manager."
-        },
-        "ai_status": active_ai_status,
-        "granite_status": granite_health,
-        "gemini_status": gemini_health,
         "cards": {
             "expected_attendance": exp_attendance,
             "recommended_preparation": rec_prep,
@@ -168,7 +164,6 @@ def get_dashboard_stats(db: Session = Depends(get_db)):
         },
         "latest_recommendation": latest_rec,
         "recent_records": recent_formatted,
-        "waste_suggestions": waste_suggestions,
         "is_demo": True
     }
 
@@ -191,21 +186,21 @@ def predict_demand(payload: PredictRequest, db: Session = Depends(get_db)):
     if res.get("status") == "insufficient_data":
         return res
 
-    # 2. AI Explanation Layer (Gemini, Granite, or Fallback depending on AI_PROVIDER)
+    # 2. Optional natural-language explanation
     provider = get_ai_provider()
     ai_explanation = provider.analyze_demand(res)
 
-    res["is_granite_powered"] = ai_explanation.get("is_ai_powered", False) or ai_explanation.get("is_granite_powered", False)
-    res["granite_model"] = ai_explanation.get("ai_model") or ai_explanation.get("granite_model")
-    res["granite_analysis"] = ai_explanation.get("explanation")
+    res["is_ai_powered"] = ai_explanation.get("is_ai_powered", False)
+    res["ai_model"] = ai_explanation.get("ai_model")
+    res["ai_analysis"] = ai_explanation.get("explanation")
     res["evidence"] = ai_explanation.get("evidence", [])
-    res["granite_assumptions"] = ai_explanation.get("assumptions", [])
-    res["granite_uncertainty"] = ai_explanation.get("uncertainty")
-    res["granite_suggested_action"] = ai_explanation.get("suggested_action")
+    res["ai_assumptions"] = ai_explanation.get("assumptions", [])
+    res["ai_uncertainty"] = ai_explanation.get("uncertainty")
+    res["ai_suggested_action"] = ai_explanation.get("suggested_action")
     res["ai_provider"] = ai_explanation.get("ai_provider", "gemini")
 
     if ai_explanation.get("status_notice"):
-        res["granite_notice"] = ai_explanation["status_notice"]
+        res["ai_notice"] = ai_explanation["status_notice"]
 
     # 3. Store AI Recommendation Audit Record
     evidence_str = json.dumps(ai_explanation.get("evidence", []))
@@ -226,8 +221,6 @@ def predict_demand(payload: PredictRequest, db: Session = Depends(get_db)):
         uncertainty=ai_explanation.get("uncertainty", res["uncertainty"]),
         suggested_action=ai_explanation.get("suggested_action", res["suggested_action"]),
         evidence=evidence_str,
-        is_granite_powered=ai_explanation.get("is_ai_powered", False),
-        granite_model=ai_explanation.get("ai_model") or ai_explanation.get("granite_model"),
         waste_risk=res["waste_risk"],
         final_decision="PENDING",
         final_quantity=res["recommended_preparation"]
@@ -411,11 +404,6 @@ def get_waste_analysis(db: Session = Depends(get_db)):
 @app.post("/api/waste-analysis/ask")
 def ask_waste_analysis(payload: WasteQueryRequest, db: Session = Depends(get_db)):
     res = generate_waste_analysis_answer(db, payload.query)
-    return res
-
-@app.post("/api/assistant/chat")
-def chat_assistant(payload: ChatRequest, db: Session = Depends(get_db)):
-    res = process_assistant_chat(db, payload.message, [h.model_dump() for h in (payload.history or [])])
     return res
 
 @app.get("/api/reports/weekly")

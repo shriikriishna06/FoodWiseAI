@@ -1,5 +1,5 @@
 import json
-from typing import Dict, Any, List
+from typing import Dict, Any
 from sqlalchemy.orm import Session
 from app.models import CanteenRecord
 from app.ai_provider import get_ai_provider
@@ -73,18 +73,8 @@ def generate_waste_analysis_answer(db: Session, query: str) -> Dict[str, Any]:
             "answer": "There is not enough historical data in the system to answer this question accurately.",
             "data_summary": "0 records found.",
             "is_data_backed": False,
-            "is_ai_powered": False,
-            "is_granite_powered": False
+            "is_ai_powered": False
         }
 
     provider = get_ai_provider()
     return provider.analyze_waste(summary, query)
-
-
-def process_assistant_chat(db: Session, message: str, history: List[Dict[str, str]] = None) -> Dict[str, Any]:
-    """
-    Handles conversational AI interaction powered by active AI provider.
-    """
-    summary = build_records_summary(db)
-    provider = get_ai_provider()
-    return provider.chat(message, summary, history)

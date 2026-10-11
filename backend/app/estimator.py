@@ -1,7 +1,7 @@
-import math
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, Optional
 from sqlalchemy.orm import Session
 from app.models import CanteenRecord
+from app.demand_model import MIN_TRAINING_RECORDS, predict_served_meals
 
 def calculate_demand_estimate(
     db: Session,
@@ -63,8 +63,33 @@ def calculate_demand_estimate(
     consumption_rate = max(0.60, min(0.99, consumption_rate))
     consumption_rate_pct = round(consumption_rate * 100, 1)
 
-    # 2. Estimate consumption
-    estimated_consumption = int(round(expected_attendance * consumption_rate))
+    model_result = None
+    if not (manual_avg_attendance and manual_avg_served) and len(records) >= MIN_TRAINING_RECORDS:
+        model_result = predict_served_meals(
+            records=records,
+            expected_attendance=expected_attendance,
+            day_of_week=day_of_week,
+            menu=menu,
+            special_event=special_event,
+        )
+        estimated_consumption = model_result["estimated_consumption"]
+        consumption_rate = (
+            estimated_consumption / expected_attendance
+            if expected_attendance > 0
+            else 0
+        )
+        consumption_rate_pct = round(consumption_rate * 100, 1)
+        data_source_desc = (
+            f"Random Forest model trained on {model_result['training_records']} historical records"
+        )
+    else:
+        estimated_consumption = int(round(expected_attendance * consumption_rate))
+        data_source_desc = (
+            f"{data_source_desc}; using the historical-rate baseline because "
+            f"fewer than {MIN_TRAINING_RECORDS} records are available"
+            if not (manual_avg_attendance and manual_avg_served)
+            else data_source_desc
+        )
 
     # 3. Recommended preparation with safety buffer
     buffer_multiplier = 1.0 + (safety_buffer / 100.0)
@@ -72,11 +97,15 @@ def calculate_demand_estimate(
 
     event_note = ""
     if special_event and special_event.strip().lower() not in ["no", "none", "n/a", "false"]:
-        event_note = f" Note: Special event '{special_event}' flagged; factor in potential crowd spikes."
+        event_note = (
+            f" Special event '{special_event}' was provided as a model feature."
+            if model_result
+            else f" Note: Special event '{special_event}' flagged; review for possible crowd changes."
+        )
 
     weather_note = ""
     if weather and weather.strip().lower() in ["rainy", "stormy", "heavy rain"]:
-        weather_note = " Rainy weather may increase on-campus canteen lunch attendance."
+        weather_note = " Weather is not currently a prediction-model feature; review this estimate if conditions may change attendance."
 
     # 4. Expected surplus
     expected_surplus = recommended_preparation - estimated_consumption
@@ -90,12 +119,32 @@ def calculate_demand_estimate(
     else:
         waste_risk = "Low"
 
+    if model_result:
+        model_note = (
+            f" Holdout mean absolute error: {model_result['validation_mae']} meals."
+        )
+        if model_result["trained_on_synthetic_data"]:
+            model_note += " Training records are synthetic demo data; this is not real-world validation."
+        prediction_note = (
+            f"2. The model predicted {estimated_consumption} meals served "
+            f"({consumption_rate_pct}% of expected attendance).{model_note}\n"
+        )
+    else:
+        prediction_note = (
+            f"2. Calculated historical student meal consumption rate: "
+            f"{consumption_rate_pct}% ({round(hist_avg_served)} served / "
+            f"{round(hist_avg_attendance)} expected).\n"
+            f"3. Applied the rate to expected attendance ({expected_attendance} students): "
+            f"{expected_attendance} x {consumption_rate_pct}% = {estimated_consumption} meals.\n"
+        )
+
+    buffer_step = "3" if model_result else "4"
+    surplus_step = "4" if model_result else "5"
     reasoning = (
         f"1. Analyzed {data_source_desc}.\n"
-        f"2. Calculated historical student meal consumption rate: {consumption_rate_pct}% ({round(hist_avg_served)} served / {round(hist_avg_attendance)} expected).\n"
-        f"3. Applied consumption rate to expected attendance ({expected_attendance} students): {expected_attendance} x {consumption_rate_pct}% = {estimated_consumption} meals.\n"
-        f"4. Added prototype safety buffer of {safety_buffer:.1f}% ({estimated_consumption} x {buffer_multiplier:.3f} = {recommended_preparation} meals).\n"
-        f"5. Expected surplus calculated as {recommended_preparation} - {estimated_consumption} = {expected_surplus} buffer meals.{event_note}{weather_note}"
+        f"{prediction_note}"
+        f"{buffer_step}. Added prototype safety buffer of {safety_buffer:.1f}% ({estimated_consumption} x {buffer_multiplier:.3f} = {recommended_preparation} meals).\n"
+        f"{surplus_step}. Expected surplus calculated as {recommended_preparation} - {estimated_consumption} = {expected_surplus} buffer meals.{event_note}{weather_note}"
     )
 
     assumptions = (
@@ -126,6 +175,14 @@ def calculate_demand_estimate(
         "day_of_week": day_of_week,
         "menu": menu,
         "consumption_rate_pct": consumption_rate_pct,
+        "prediction_method": "random_forest" if model_result else "historical_rate",
+        "prediction_model": model_result["prediction_model"] if model_result else None,
+        "training_records": model_result["training_records"] if model_result else 0,
+        "historical_records": len(records),
+        "validation_mae": model_result["validation_mae"] if model_result else None,
+        "baseline_mae": model_result["baseline_mae"] if model_result else None,
+        "trained_on_synthetic_data": model_result["trained_on_synthetic_data"] if model_result else None,
+        "model_reused": model_result["model_reused"] if model_result else False,
         "waste_risk": waste_risk,
         "data_used": {
             "historical_avg_attendance": round(hist_avg_attendance, 1),

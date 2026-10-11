@@ -18,11 +18,10 @@ def generate_synthetic_demo_records(count: int = 100) -> List[Dict[str, Any]]:
     Generates approximately 100 realistic synthetic canteen records.
     Explicitly marked as synthetic demo data.
     """
+    rng = random.Random(42)
     records = []
     end_date = datetime(2026, 9, 17)
     current_date = end_date - timedelta(days=120)
-    
-    record_id = 1
     
     while len(records) < count:
         day_name = current_date.strftime("%A")
@@ -32,44 +31,44 @@ def generate_synthetic_demo_records(count: int = 100) -> List[Dict[str, Any]]:
             
             # Base attendance logic with day variation
             if day_name == "Monday":
-                base_attendance = random.randint(860, 960)
-                menu = random.choice(MENUS["Monday"])
+                base_attendance = rng.randint(860, 960)
+                menu = rng.choice(MENUS["Monday"])
                 special = "No"
             elif day_name == "Tuesday":
-                base_attendance = random.randint(820, 920)
-                menu = random.choice(MENUS["Tuesday"])
+                base_attendance = rng.randint(820, 920)
+                menu = rng.choice(MENUS["Tuesday"])
                 special = "No"
             elif day_name == "Wednesday":
-                base_attendance = random.randint(900, 1000)
-                menu = random.choice(MENUS["Wednesday"])
+                base_attendance = rng.randint(900, 1000)
+                menu = rng.choice(MENUS["Wednesday"])
                 # Occasional special event
-                special = "Campus Tech Fest" if random.random() < 0.15 else "No"
+                special = "Campus Tech Fest" if rng.random() < 0.15 else "No"
                 if special != "No":
                     base_attendance += 100
             elif day_name == "Thursday":
-                base_attendance = random.randint(780, 880)
-                menu = random.choice(MENUS["Thursday"])
+                base_attendance = rng.randint(780, 880)
+                menu = rng.choice(MENUS["Thursday"])
                 special = "No"
             elif day_name == "Friday":
-                base_attendance = random.randint(730, 830)
-                menu = random.choice(MENUS["Friday"])
-                special = "Sports Meet" if random.random() < 0.1 else "No"
+                base_attendance = rng.randint(730, 830)
+                menu = rng.choice(MENUS["Friday"])
+                special = "Sports Meet" if rng.random() < 0.1 else "No"
             elif day_name == "Saturday":
-                base_attendance = random.randint(420, 520)
-                menu = random.choice(MENUS["Saturday"])
+                base_attendance = rng.randint(420, 520)
+                menu = rng.choice(MENUS["Saturday"])
                 special = "No"
 
             # Historical preparation strategy (canteen preps ~5-10% buffer usually)
-            prep_buffer = random.uniform(1.03, 1.09)
+            prep_buffer = rng.uniform(1.03, 1.09)
             meals_prepared = int(round(base_attendance * prep_buffer))
             
             # Consumption rate ~86% - 94%
-            consumption_rate = random.uniform(0.86, 0.93)
+            consumption_rate = rng.uniform(0.86, 0.93)
             
             # Thursdays in our demo set exhibit slightly higher waste (approx 6-8% higher overprepping gap)
             if day_name == "Thursday":
                 consumption_rate -= 0.05
-                meals_prepared += random.randint(15, 30)
+                meals_prepared += rng.randint(15, 30)
 
             meals_served = int(round(base_attendance * consumption_rate))
             meals_served = min(meals_served, meals_prepared)
@@ -87,8 +86,6 @@ def generate_synthetic_demo_records(count: int = 100) -> List[Dict[str, Any]]:
                 "special_event": special,
                 "is_demo": True
             })
-            record_id += 1
-
         current_date += timedelta(days=1)
 
     return records

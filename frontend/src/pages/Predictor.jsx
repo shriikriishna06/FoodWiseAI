@@ -6,23 +6,18 @@ import {
   CheckCircle2,
   Edit3,
   XCircle,
-  Info,
   Sliders,
-  Cpu
+  Lightbulb
 } from 'lucide-react';
 import { runPredictor, submitHumanDecision } from '../services/api';
 
-export default function Predictor({ setCurrentPage }) {
+export default function Predictor() {
   const [formData, setFormData] = useState({
     expected_attendance: 900,
     day_of_week: "Monday",
     menu: "Rice, Sambar, Chicken Curry, Vegetable Subzi",
     safety_buffer: 5.0,
-    special_event: "No",
-    weather: "Clear",
-    historical_avg_attendance: "",
-    historical_avg_served: "",
-    historical_avg_waste: ""
+    special_event: "No"
   });
 
   const [result, setResult] = useState(null);
@@ -34,6 +29,21 @@ export default function Predictor({ setCurrentPage }) {
   const [showRejectInput, setShowRejectInput] = useState(false);
 
   const days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  const menus = [
+    "Rice, Sambar, Chicken Curry, Vegetable Subzi",
+    "Rice, Sambar, Chicken Curry, Veg Subzi",
+    "Rice, Rasam, Fish Fry, Potato Poriyal",
+    "Chapati, Dal Tadka, Mix Veg, Curd Rice",
+    "Roti, Paneer Butter Masala, Jeera Rice",
+    "Special Biryani, Raita, Egg Curry, Gravy",
+    "Veg Pulao, Paneer Masala, Salad",
+    "Variety Rice (Lemon/Tomato), Curd Rice, Kootu",
+    "Rice, Kara Kuzhambu, Eggplant Fry, Appalam",
+    "Ghee Rice, Chicken Chukka, Veg Kurma, Payasam",
+    "Veg Fried Rice, Manchurian, Spring Roll",
+    "Light Meal: Lemon Rice, Upma, Chutney",
+    "Pongal, Vadai, Sambar, Coffee"
+  ];
 
   const handlePredict = async (e) => {
     e.preventDefault();
@@ -49,11 +59,7 @@ export default function Predictor({ setCurrentPage }) {
         day_of_week: formData.day_of_week,
         menu: formData.menu,
         safety_buffer: parseFloat(formData.safety_buffer) || 5.0,
-        special_event: formData.special_event,
-        weather: formData.weather,
-        historical_avg_attendance: formData.historical_avg_attendance ? intVal(formData.historical_avg_attendance) : null,
-        historical_avg_served: formData.historical_avg_served ? intVal(formData.historical_avg_served) : null,
-        historical_avg_waste: formData.historical_avg_waste ? floatVal(formData.historical_avg_waste) : null
+        special_event: formData.special_event
       };
 
       const res = await runPredictor(payload);
@@ -67,9 +73,6 @@ export default function Predictor({ setCurrentPage }) {
       setLoading(false);
     }
   };
-
-  const intVal = (val) => parseInt(val) || 0;
-  const floatVal = (val) => parseFloat(val) || 0;
 
   const handleDecision = async (decision, finalQty = null, reason = null) => {
     if (!result?.recommendation_id) return;
@@ -92,16 +95,15 @@ export default function Predictor({ setCurrentPage }) {
             <BrainCircuit className="w-6 h-6" />
           </div>
           <div>
-            <h1 className="text-2xl font-bold text-slate-100 tracking-tight">AI Food Demand Predictor</h1>
+            <h1 className="text-2xl font-bold text-slate-100 tracking-tight">Plan meals</h1>
             <p className="text-xs text-slate-400 mt-0.5">
-              Deterministic calculations + IBM Granite model interpretation for college canteens.
+              Estimate how many meals to prepare using expected attendance and past canteen records.
             </p>
           </div>
         </div>
 
         <div className="hidden sm:flex items-center gap-2 bg-blue-500/10 border border-blue-500/20 text-blue-400 px-3 py-1 rounded-xl text-xs font-bold">
-          <Cpu className="w-4 h-4" />
-          <span>IBM Granite AI Layer</span>
+          <span>Meal planning</span>
         </div>
       </div>
 
@@ -110,13 +112,13 @@ export default function Predictor({ setCurrentPage }) {
         <div className="lg:col-span-5 bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg">
           <h2 className="text-base font-bold text-slate-100 mb-4 flex items-center gap-2">
             <Sliders className="w-4 h-4 text-emerald-400" />
-            Operational Demand Inputs
+            Plan details
           </h2>
 
           <form onSubmit={handlePredict} className="space-y-4">
             <div>
               <label className="block text-xs font-semibold text-slate-300 mb-1">
-                Expected Student Attendance *
+                Expected attendance
               </label>
               <input
                 type="number"
@@ -130,7 +132,7 @@ export default function Predictor({ setCurrentPage }) {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">Day of Week *</label>
+              <label className="block text-xs font-semibold text-slate-300 mb-1">Day</label>
               <select
                 value={formData.day_of_week}
                 onChange={(e) => setFormData({ ...formData, day_of_week: e.target.value })}
@@ -143,22 +145,23 @@ export default function Predictor({ setCurrentPage }) {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">Planned Menu *</label>
-              <input
-                type="text"
-                required
+              <label className="block text-xs font-semibold text-slate-300 mb-1">Planned menu</label>
+              <select
                 value={formData.menu}
                 onChange={(e) => setFormData({ ...formData, menu: e.target.value })}
                 className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-emerald-500"
-                placeholder="e.g. Rice, Sambar, Chicken, Veg Curry"
-              />
+              >
+                {menus.map((menu) => (
+                  <option key={menu} value={menu}>{menu}</option>
+                ))}
+              </select>
             </div>
 
             {/* Configurable Safety Buffer */}
             <div>
               <div className="flex justify-between items-center mb-1">
                 <label className="text-xs font-semibold text-slate-300 flex items-center gap-1">
-                  Safety Buffer (%)
+                  Extra meals buffer
                 </label>
                 <span className="text-xs font-bold text-emerald-400">{formData.safety_buffer}%</span>
               </div>
@@ -173,9 +176,9 @@ export default function Predictor({ setCurrentPage }) {
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">Special Event?</label>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">Special event</label>
                 <select
                   value={formData.special_event}
                   onChange={(e) => setFormData({ ...formData, special_event: e.target.value })}
@@ -188,18 +191,6 @@ export default function Predictor({ setCurrentPage }) {
                 </select>
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">Weather (Optional)</label>
-                <select
-                  value={formData.weather}
-                  onChange={(e) => setFormData({ ...formData, weather: e.target.value })}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-emerald-500"
-                >
-                  <option value="Clear">Clear / Normal</option>
-                  <option value="Rainy">Rainy</option>
-                  <option value="Hot">Very Hot</option>
-                </select>
-              </div>
             </div>
 
             <button
@@ -208,7 +199,7 @@ export default function Predictor({ setCurrentPage }) {
               className="w-full bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold text-xs py-3 rounded-xl transition flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20 disabled:opacity-50"
             >
               <Sparkles className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-              <span>{loading ? 'Executing AI Analysis...' : 'Generate Demand Recommendation'}</span>
+              <span>{loading ? 'Preparing estimate...' : 'Estimate meals'}</span>
             </button>
           </form>
         </div>
@@ -218,11 +209,11 @@ export default function Predictor({ setCurrentPage }) {
           {!result && !loading && (
             <div className="bg-slate-900 border border-slate-800 rounded-2xl p-8 text-center flex flex-col items-center justify-center min-h-[400px]">
               <div className="w-12 h-12 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center justify-center mb-3">
-                <BrainCircuit className="w-6 h-6" />
+                <Sparkles className="w-6 h-6" />
               </div>
-              <h3 className="text-base font-bold text-slate-200">Ready to Estimate Food Demand</h3>
+              <h3 className="text-base font-bold text-slate-200">Ready to plan</h3>
               <p className="text-xs text-slate-400 max-w-sm mt-1">
-                Enter expected attendance and planned menu on the left form to calculate deterministic baseline metrics and generate AI analysis.
+                Add expected attendance, day, and menu to get a meal preparation estimate.
               </p>
             </div>
           )}
@@ -230,7 +221,7 @@ export default function Predictor({ setCurrentPage }) {
           {loading && (
             <div className="bg-slate-900 border border-slate-800 rounded-2xl p-8 text-center flex flex-col items-center justify-center min-h-[400px]">
               <div className="w-8 h-8 border-2 border-emerald-400 border-t-transparent rounded-full animate-spin mb-3" />
-              <p className="text-xs font-semibold text-emerald-400">Computing deterministic estimate & invoking AI model...</p>
+              <p className="text-xs font-semibold text-emerald-400">Preparing your estimate...</p>
             </div>
           )}
 
@@ -239,71 +230,45 @@ export default function Predictor({ setCurrentPage }) {
               {/* Calculated Outputs */}
               <div>
                 <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-2">
-                  [ CALCULATED ] DETERMINISTIC NUMERICAL ESTIMATES
+                  MEAL PLAN
                 </span>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div className="bg-emerald-500/10 border border-emerald-500/30 p-4 rounded-xl text-center">
-                    <p className="text-[11px] font-bold text-emerald-400 tracking-wider uppercase">RECOMMENDED PREPARATION</p>
+                    <p className="text-[11px] font-bold text-emerald-400 tracking-wider uppercase">Prepare</p>
                     <p className="text-3xl font-extrabold text-emerald-300 mt-1">{result.recommended_preparation}</p>
                     <p className="text-[10px] text-emerald-400/80 font-medium mt-0.5">meals to prepare</p>
                   </div>
 
                   <div className="bg-blue-500/10 border border-blue-500/30 p-4 rounded-xl text-center">
-                    <p className="text-[11px] font-bold text-blue-400 tracking-wider uppercase">ESTIMATED CONSUMPTION</p>
+                    <p className="text-[11px] font-bold text-blue-400 tracking-wider uppercase">Expected to be served</p>
                     <p className="text-3xl font-extrabold text-blue-300 mt-1">{result.estimated_consumption}</p>
                     <p className="text-[10px] text-blue-400/80 font-medium mt-0.5">meals expected eaten</p>
                   </div>
 
                   <div className="bg-amber-500/10 border border-amber-500/30 p-4 rounded-xl text-center">
-                    <p className="text-[11px] font-bold text-amber-400 tracking-wider uppercase">EXPECTED SURPLUS</p>
+                    <p className="text-[11px] font-bold text-amber-400 tracking-wider uppercase">Extra meals</p>
                     <p className="text-3xl font-extrabold text-amber-300 mt-1">~{result.expected_surplus}</p>
                     <p className="text-[10px] text-amber-400/80 font-medium mt-0.5">buffer meals</p>
                   </div>
                 </div>
               </div>
 
-              {/* IBM Granite Analysis Layer */}
-              <div className="bg-slate-950 border border-blue-500/30 p-4 rounded-xl text-xs space-y-2.5">
-                <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-                  <span className="font-bold text-blue-400 uppercase text-[11px] flex items-center gap-1.5">
-                    <Cpu className="w-4 h-4 text-blue-400" />
-                    [ AI ANALYSIS ] NATURAL-LANGUAGE INTERPRETATION
-                  </span>
-                  <span className="text-[10px] bg-blue-500/20 text-blue-300 px-2 py-0.5 rounded font-bold">
-                    {result.granite_model ? `${result.ai_provider === 'gemini' ? 'Google Gemini' : 'IBM Granite'} (${result.granite_model})` : 'Deterministic Engine Fallback'}
-                  </span>
-                </div>
-
-                <div className="text-slate-200 leading-relaxed font-sans pt-1 whitespace-pre-line">
-                  {result.granite_analysis || result.explanation}
-                </div>
-              </div>
-
-              {/* Assumptions & Uncertainty */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                <div className="bg-slate-950/70 border border-slate-800 p-3.5 rounded-xl space-y-1">
-                  <h5 className="font-bold text-slate-200 text-[11px] uppercase">ASSUMPTIONS</h5>
-                  <div className="text-slate-400 whitespace-pre-line leading-relaxed text-[11px]">
-                    {Array.isArray(result.granite_assumptions) ? result.granite_assumptions.join("\n") : result.assumptions}
-                  </div>
-                </div>
-
-                <div className="bg-amber-500/10 border border-amber-500/20 p-3.5 rounded-xl space-y-1 text-amber-200">
-                  <h5 className="font-bold text-amber-300 text-[11px] uppercase flex items-center gap-1">
-                    <AlertTriangle className="w-3.5 h-3.5" />
-                    UNCERTAINTY DISCLAIMER
-                  </h5>
-                  <p className="text-[11px] leading-relaxed text-amber-200/90">
-                    {result.granite_uncertainty || result.uncertainty}
-                  </p>
-                </div>
-              </div>
-
-              {/* Suggested Action */}
-              <div className="bg-emerald-500/10 border border-emerald-500/25 p-3.5 rounded-xl text-xs space-y-1 text-emerald-200">
-                <h5 className="font-bold text-emerald-400 text-[11px] uppercase">SUGGESTED OPERATIONAL ACTION</h5>
-                <p className="text-[11px] leading-relaxed">
-                  {result.granite_suggested_action || result.suggested_action}
+              <div className="bg-slate-950 border border-slate-800 p-4 rounded-xl text-xs space-y-2">
+                <h5 className="font-bold text-slate-200 flex items-center gap-2">
+                  <Lightbulb className="w-4 h-4 text-amber-400" />
+                  Planning note
+                </h5>
+                <p className="text-slate-300 leading-relaxed">
+                  Suggested preparation for {result.day_of_week} ({result.menu}):{" "}
+                  <strong>{result.recommended_preparation} meals</strong>.
+                </p>
+                <p className="text-slate-300 leading-relaxed">
+                  Based on past canteen records and the details entered, approximately{" "}
+                  {result.estimated_consumption} meals are expected to be served. This suggestion
+                  includes a {result.safety_buffer}% buffer ({result.expected_surplus} extra meals).
+                </p>
+                <p className="text-slate-400 leading-relaxed">
+                  This is an estimate, not a guarantee. Review it against today's conditions before preparing food.
                 </p>
               </div>
 
@@ -312,7 +277,7 @@ export default function Predictor({ setCurrentPage }) {
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-extrabold text-amber-400 flex items-center gap-1.5">
                     <AlertTriangle className="w-4 h-4" />
-                    AI recommendation – human review required.
+                    Review the estimate before confirming.
                   </span>
                   <span className="text-[11px] text-slate-400">Final preparation decision remains with the manager.</span>
                 </div>
@@ -334,7 +299,7 @@ export default function Predictor({ setCurrentPage }) {
                       className="flex-1 bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-extrabold text-xs py-2.5 px-4 rounded-xl transition flex items-center justify-center gap-1.5 shadow-md shadow-emerald-500/20"
                     >
                       <CheckCircle2 className="w-4 h-4" />
-                      <span>[ ACCEPT ] ({result.recommended_preparation} Meals)</span>
+                      <span>Use this plan ({result.recommended_preparation} Meals)</span>
                     </button>
 
                     <button
@@ -345,7 +310,7 @@ export default function Predictor({ setCurrentPage }) {
                       className="flex-1 bg-blue-500/20 hover:bg-blue-500 text-blue-300 hover:text-slate-950 border border-blue-500/40 font-bold text-xs py-2.5 px-4 rounded-xl transition flex items-center justify-center gap-1.5"
                     >
                       <Edit3 className="w-4 h-4" />
-                      <span>[ MODIFY ]</span>
+                      <span>Modify plan</span>
                     </button>
 
                     <button
@@ -356,7 +321,7 @@ export default function Predictor({ setCurrentPage }) {
                       className="flex-1 bg-rose-500/20 hover:bg-rose-500 text-rose-300 hover:text-white border border-rose-500/40 font-bold text-xs py-2.5 px-4 rounded-xl transition flex items-center justify-center gap-1.5"
                     >
                       <XCircle className="w-4 h-4" />
-                      <span>[ REJECT ]</span>
+                      <span>Reject plan</span>
                     </button>
                   </div>
                 )}

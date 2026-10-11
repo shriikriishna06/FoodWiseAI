@@ -3,7 +3,6 @@ import json
 import logging
 from typing import Dict, Any, List, Optional
 from dotenv import load_dotenv
-from app.rag_knowledge import search_knowledge_base
 
 load_dotenv()
 
@@ -276,52 +275,6 @@ class GeminiService:
             "is_ai_powered": False,
             "ai_provider": "fallback",
             "ai_model": None
-        }
-
-    def chat(self, message: str, db_summary: Dict[str, Any], history: List[Dict[str, str]] = None) -> Dict[str, Any]:
-        rag_docs = search_knowledge_base(message, top_k=2)
-        rag_context_str = ""
-        if rag_docs:
-            rag_context_str = "\n\nRETRIEVED KNOWLEDGE BASE DOCUMENTS (RAG):\n" + "\n".join(
-                [f"- [{d['title']}]: {d['content']}" for d in rag_docs]
-            )
-
-        prompt = (
-            f"User Message: '{message}'\n\n"
-            f"STRUCTURED CANTEEN DATABASE CONTEXT:\n"
-            f"{json.dumps(db_summary, indent=2)}"
-            f"{rag_context_str}\n\n"
-            f"Respond helpfully as FoodWise AI. Ground data answers strictly in the provided database context and knowledge base."
-        )
-
-        output = self.generate(prompt, max_tokens=700)
-        if output:
-            return {
-                "reply": output,
-                "is_ai_powered": True,
-                "ai_provider": "gemini",
-                "ai_model": self.model_id,
-                "rag_used": bool(rag_docs)
-            }
-
-        total_records = db_summary.get("total_records", 0)
-        avg_waste = db_summary.get("avg_waste_pct", 0.0)
-        highest_day = db_summary.get("highest_waste_day", "Thursday")
-        lowest_day = db_summary.get("lowest_waste_day", "Saturday")
-
-        fallback_reply = (
-            f"Based on {total_records} recorded canteen operating days:\n\n"
-            f"• **Highest Waste Day**: **{highest_day}**\n"
-            f"• **Lowest Waste Day**: **{lowest_day}**\n"
-            f"• **Average Waste Percentage**: **{avg_waste}%**\n\n"
-            f"*(Note: Gemini API is currently unavailable. Response generated via grounded backend calculation engine.)*"
-        )
-        return {
-            "reply": fallback_reply,
-            "is_ai_powered": False,
-            "ai_provider": "fallback",
-            "ai_model": None,
-            "rag_used": bool(rag_docs)
         }
 
     def generate_weekly_report(self, summary_data: Dict[str, Any]) -> Dict[str, Any]:

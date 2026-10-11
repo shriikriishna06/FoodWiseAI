@@ -12,7 +12,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 from app.database import Base, get_db
 from app.main import app
 from app.estimator import calculate_demand_estimate
-from app import granite_service
+from app import demand_model
 from app.models import CanteenRecord, Recommendation
 
 # Setup Test Database in Memory with StaticPool
@@ -70,6 +70,19 @@ def test_waste_percentage_calculation():
     assert round(summary["avg_waste_pct"], 2) == 7.69
 
 
+def test_dashboard_does_not_show_a_meal_plan_before_one_is_created():
+    response = client.get("/api/dashboard/stats")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["latest_recommendation"] is None
+    assert data["cards"] == {
+        "expected_attendance": None,
+        "recommended_preparation": None,
+        "estimated_consumption": None,
+        "expected_surplus": None,
+    }
+
+
 # 3. Consumption rate test
 def test_consumption_rate_calculation():
     db = TestingSessionLocal()
@@ -87,6 +100,68 @@ def test_demand_estimation():
     assert res["status"] == "success"
     assert res["expected_attendance"] == 1000
     assert res["estimated_consumption"] > 0
+    db.close()
+
+
+def test_demand_model_is_saved_and_reused(monkeypatch, tmp_path):
+    monkeypatch.setattr(demand_model, "MODEL_PATH", tmp_path / "demand_model.pkl")
+    db = TestingSessionLocal()
+    records = [
+        CanteenRecord(
+            date=f"2026-09-{day:02d}",
+            day_of_week=("Monday", "Tuesday", "Wednesday", "Thursday", "Friday")[day % 5],
+            attendance=700 + day * 10,
+            meals_prepared=700 + day * 10,
+            meals_served=600 + day * 8,
+            meals_wasted=100 + day * 2,
+            menu=f"Menu {day % 3}",
+            special_event="Campus event" if day % 7 == 0 else "No",
+            is_demo=True,
+        )
+        for day in range(1, 21)
+    ]
+    db.add_all(records)
+    db.commit()
+
+    result = calculate_demand_estimate(
+        db=db,
+        expected_attendance=900,
+        day_of_week="Monday",
+        menu="Menu 1",
+        safety_buffer=5.0,
+    )
+
+    assert result["prediction_method"] == "random_forest"
+    assert result["prediction_model"] == "Random Forest Regressor"
+    assert result["training_records"] == 23
+    assert result["validation_mae"] >= 0
+    assert result["baseline_mae"] >= 0
+    assert result["trained_on_synthetic_data"] is True
+    assert result["model_reused"] is False
+    assert demand_model.MODEL_PATH.exists()
+    assert demand_model.MODEL_PATH.suffix == ".pkl"
+    assert 0 <= result["estimated_consumption"] <= 900
+
+    reused_result = calculate_demand_estimate(
+        db=db,
+        expected_attendance=900,
+        day_of_week="Monday",
+        menu="Menu 1",
+        safety_buffer=5.0,
+    )
+    assert reused_result["model_reused"] is True
+    assert reused_result["estimated_consumption"] == result["estimated_consumption"]
+
+    records[0].meals_served += 1
+    db.commit()
+    updated_result = calculate_demand_estimate(
+        db=db,
+        expected_attendance=900,
+        day_of_week="Monday",
+        menu="Menu 1",
+        safety_buffer=5.0,
+    )
+    assert updated_result["model_reused"] is False
     db.close()
 
 
@@ -135,69 +210,7 @@ def test_empty_data_handling():
     db.close()
 
 
-# 9. Granite authentication test
-def test_granite_authentication():
-    # Test IAM token retrieval returns None when credentials missing
-    token = granite_service.get_iam_token()
-    # Without real IBM_API_KEY set, it should return None safely
-    assert token is None or isinstance(token, str)
-
-
-# 10. Granite generation test (Live or Fallback handling)
-def test_granite_generation_integration_or_fallback():
-    health = granite_service.get_granite_health()
-    assert "status" in health
-    assert "connected" in health
-    assert "display_label" in health
-    if health["connected"]:
-        assert health["status"] == "connected"
-    else:
-        assert health["status"] in ["not_configured", "error", "unavailable"]
-
-
-# 11. Granite failure handling test
-def test_granite_failure_handling():
-    # Context with no Granite key should safely return deterministic fallback response
-    context = {
-        "expected_attendance": 900,
-        "consumption_rate_pct": 90.0,
-        "estimated_consumption": 810,
-        "safety_buffer": 5.0,
-        "recommended_preparation": 851,
-        "expected_surplus": 41,
-        "day_of_week": "Monday"
-    }
-    explanation = granite_service.explain_demand_recommendation(context)
-    assert "explanation" in explanation
-    assert "evidence" in explanation
-    assert "assumptions" in explanation
-    assert "uncertainty" in explanation
-
-
-# 12. Granite response parsing test
-def test_granite_response_parsing():
-    context = {
-        "expected_attendance": 800,
-        "consumption_rate_pct": 88.0,
-        "estimated_consumption": 704,
-        "safety_buffer": 5.0,
-        "recommended_preparation": 739,
-        "day_of_week": "Tuesday"
-    }
-    parsed = granite_service.explain_demand_recommendation(context)
-    assert isinstance(parsed["evidence"], list)
-    assert isinstance(parsed["explanation"], str)
-
-
-# 13. AI Assistant endpoint test
-def test_ai_assistant_chat():
-    response = client.post("/api/assistant/chat", json={"message": "How can we reduce food waste?"})
-    assert response.status_code == 200
-    data = response.json()
-    assert "reply" in data
-
-
-# 14. Waste analysis query test
+# 9. Waste analysis query test
 def test_waste_analysis_query():
     response = client.post("/api/waste-analysis/ask", json={"query": "Which day had the highest waste?"})
     assert response.status_code == 200
@@ -205,7 +218,7 @@ def test_waste_analysis_query():
     assert "answer" in data
 
 
-# 15. Weekly report endpoint test
+# 10. Weekly report endpoint test
 def test_weekly_report_generation():
     response = client.get("/api/reports/weekly")
     assert response.status_code == 200
@@ -214,7 +227,7 @@ def test_weekly_report_generation():
     assert "title" in data
 
 
-# 16. Accept decision test
+# 12. Accept decision test
 def test_accept_decision():
     pred_res = client.post("/api/predict", json={
         "expected_attendance": 800,
@@ -229,7 +242,7 @@ def test_accept_decision():
     assert accept_res.json()["recommendation"]["final_decision"] == "ACCEPT"
 
 
-# 17. Modify decision test
+# 13. Modify decision test
 def test_modify_decision():
     pred_res = client.post("/api/predict", json={
         "expected_attendance": 800,
@@ -245,7 +258,7 @@ def test_modify_decision():
     assert modify_res.json()["recommendation"]["final_quantity"] == 750
 
 
-# 18. Reject decision test
+# 14. Reject decision test
 def test_reject_decision():
     pred_res = client.post("/api/predict", json={
         "expected_attendance": 800,
@@ -264,7 +277,7 @@ def test_reject_decision():
     assert reject_res.json()["recommendation"]["rejection_reason"] == "Campus storm alert - reduced headcount expected"
 
 
-# 19. Gemini status endpoint test
+# 15. Gemini status endpoint test
 def test_gemini_status_endpoint():
     response = client.get("/api/gemini/status")
     assert response.status_code == 200
@@ -274,11 +287,10 @@ def test_gemini_status_endpoint():
     assert "configured" in data
 
 
-# 20. Active AI Provider status endpoint test
+# 16. Active AI Provider status endpoint test
 def test_ai_provider_status_endpoint():
     response = client.get("/api/ai/status")
     assert response.status_code == 200
     data = response.json()
     assert "provider" in data
     assert "display_label" in data
-
