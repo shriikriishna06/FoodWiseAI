@@ -23,11 +23,11 @@ Open **Plan Meals** and enter:
 
 - Expected attendance: `900`
 - Day: `Monday`
-- Planned menu: `Rice, Sambar, Chicken Curry`
+- Planned menu: `Rice, Sambar, Chicken Curry, Veg Subzi`
 - Extra meals buffer: `5%`
 - Special event: `No Event`
 
-Select **Estimate meals**.
+Select **Estimate meals**. With the original 100 demo records, this example returns **801 estimated servings**, **841 meals to prepare**, and **40 buffer meals**. Adding records can change the estimate.
 
 **Say:** “The forecast estimates meals likely to be served. The preparation suggestion adds the selected buffer. Meals served are the model’s estimate; extra meals are the difference created by the buffer, not a promise that this amount will be wasted.”
 
@@ -43,7 +43,7 @@ Open **Waste & Trends** and point out the recorded waste totals and daily patter
 
 ## 5. Weekly summary and close (60 seconds)
 
-Open **Weekly Report** and show the summary; select **Print / Export PDF** if useful.
+Open **Weekly Report** and show the Monday-to-Sunday dates for the latest recorded week; select **Print / Export PDF** if useful.
 
 **Say:** “The report summarizes recorded weekly performance. The included records are synthetic, so we would replace them with actual canteen records and evaluate forecasts on future dates before using this for real preparation decisions.”
 

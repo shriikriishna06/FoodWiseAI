@@ -12,6 +12,12 @@ FoodWise AI is an academic prototype for college canteen meal planning and food-
 - **Waste and reports:** Review waste patterns and print a weekly summary.
 - **Manager review:** Accept, modify, or reject a meal recommendation. The app does not place kitchen orders.
 
+### Collecting canteen records
+
+Download the blank CSV from **Canteen Records** and enter one row per service. Record the date, attendance, meals prepared, meals served, menu, and any special event. Use the same unit for prepared and served meals. The difference counts unserved portions. Measuring plate waste or discarded food by weight requires a separate measurement. The importer derives the weekday from the date and explains which rows it skipped. Imports append rows, so reimporting an entire file duplicates previously accepted rows.
+
+The weekly report covers Monday through Sunday of the latest dated record. The report shows its date range and how many of its records are synthetic. New CSV exports preserve the demo flag. Older exports lack this field, so mark known synthetic rows with `is_demo=true` before importing them.
+
 ## Demand model
 
 The local scikit-learn Random Forest estimates **meals served** from historical attendance, day of week, menu, and special-event status. The recommended preparation quantity includes the chosen safety buffer; predicted meals served and food waste are separate measurements.
