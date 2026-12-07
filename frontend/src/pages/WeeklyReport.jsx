@@ -105,6 +105,10 @@ export default function WeeklyReport() {
     );
   }
 
+  if (!report.metrics) {
+    return <p role="status" className="p-5 text-sm text-slate-300">{report.message}</p>;
+  }
+
   const metrics = report.metrics;
 
   return (
@@ -146,8 +150,8 @@ export default function WeeklyReport() {
             <p className="text-xs text-slate-400 mt-1">{report?.subtitle || "College canteen meal and waste records"}</p>
           </div>
           <div className="text-right text-xs text-slate-400">
-            <p>Generated: <strong className="text-slate-200">{new Date().toISOString().split('T')[0]}</strong></p>
-            <p className="text-[11px] text-emerald-400 mt-0.5 font-medium">Based on recorded data</p>
+            <p>Week of <strong className="text-slate-200 print:text-slate-900">{report.period_start} to {report.period_end}</strong></p>
+            <p className="text-[11px] text-emerald-400 mt-0.5 font-medium">{report.record_count} records, including {report.demo_record_count} demo records</p>
           </div>
         </div>
 

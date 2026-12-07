@@ -180,14 +180,18 @@ export default function Dashboard({ setCurrentPage }) {
             <p className="text-sm font-semibold text-slate-200 mt-0.5">{latestRec.day_of_week} • {latestRec.menu}</p>
           </div>
           <div>
-            <p className="text-[11px] font-bold text-emerald-400 uppercase">Prepare</p>
+            <p className="text-[11px] font-bold text-emerald-400 uppercase">Suggested preparation</p>
             <p className="text-lg font-bold text-emerald-400">{latestRec.recommended_preparation} meals</p>
           </div>
           <div>
-            <p className="text-[11px] font-bold text-amber-400 uppercase">Extra meals</p>
+            <p className="text-[11px] font-bold text-amber-400 uppercase">Suggested buffer</p>
             <p className="text-sm font-semibold text-amber-400">{latestRec.expected_surplus} meals</p>
           </div>
         </div>
+
+        {['ACCEPT', 'MODIFY'].includes(latestRec.final_decision) && (
+          <p className="text-sm font-semibold text-emerald-300">Final preparation quantity: {latestRec.final_quantity} meals</p>
+        )}
 
         {/* Human Review Decision Buttons */}
         <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
@@ -211,7 +215,7 @@ export default function Dashboard({ setCurrentPage }) {
 
             <button
               onClick={() => {
-                setModifyQty(latestRec.recommended_preparation);
+                setModifyQty(latestRec.final_decision === 'MODIFY' ? latestRec.final_quantity : latestRec.recommended_preparation);
                 setModifyModalOpen(true);
               }}
               className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold transition ${
@@ -317,7 +321,8 @@ export default function Dashboard({ setCurrentPage }) {
               <input
                 type="number"
                 value={modifyQty}
-                onChange={(e) => setModifyQty(parseInt(e.target.value) || 0)}
+                min="0"
+                onChange={(e) => setModifyQty(e.target.value)}
                 className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm font-bold text-emerald-400 focus:outline-none focus:border-blue-500"
               />
             </div>
@@ -330,7 +335,8 @@ export default function Dashboard({ setCurrentPage }) {
                 Cancel
               </button>
               <button
-                onClick={() => handleDecision("MODIFY", modifyQty)}
+                disabled={modifyQty === "" || !Number.isInteger(Number(modifyQty)) || Number(modifyQty) < 0}
+                onClick={() => handleDecision("MODIFY", Number(modifyQty))}
                 className="px-4 py-2 rounded-lg text-xs font-bold bg-blue-500 hover:bg-blue-600 text-slate-950"
               >
                 Save Modified Decision

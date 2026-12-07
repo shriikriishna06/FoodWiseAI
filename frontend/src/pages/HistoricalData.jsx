@@ -20,12 +20,11 @@ export default function HistoricalData() {
 
   // Form state
   const [formData, setFormData] = useState({
-    date: new Date().toISOString().split('T')[0],
-    day_of_week: "Monday",
-    attendance: 850,
-    meals_prepared: 820,
-    meals_served: 780,
-    menu: "Rice, Sambar, Veg Curry",
+    date: new Date().toLocaleDateString('sv-SE'),
+    attendance: '',
+    meals_prepared: '',
+    meals_served: '',
+    menu: "",
     special_event: "No"
   });
 
@@ -80,7 +79,6 @@ export default function HistoricalData() {
     try {
       await createHistoricalRecord({
         date: formData.date,
-        day_of_week: formData.day_of_week,
         attendance: att,
         meals_prepared: prep,
         meals_served: srv,
@@ -102,7 +100,8 @@ export default function HistoricalData() {
     try {
       const res = await importCSVRecords(csvFile);
       setCsvStatus({
-        type: 'success',
+        type: res.errors?.length ? 'error' : 'success',
+        errors: res.errors,
         message: res.message + (res.errors?.length > 0 ? ` (${res.errors.length} skipped rows)` : '')
       });
       loadRecords();
@@ -186,16 +185,10 @@ export default function HistoricalData() {
                   />
                 </div>
                 <div>
-                  <label className="block text-slate-300 font-medium mb-1">Day of Week *</label>
-                  <select
-                    value={formData.day_of_week}
-                    onChange={(e) => setFormData({ ...formData, day_of_week: e.target.value })}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-100"
-                  >
-                    {["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"].map(d => (
-                      <option key={d} value={d}>{d}</option>
-                    ))}
-                  </select>
+                  <label className="block text-slate-300 font-medium mb-1">Day of week</label>
+                  <output className="block py-1.5 text-slate-300">
+                    {formData.date && new Date(formData.date + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'long' })}
+                  </output>
                 </div>
               </div>
 
@@ -279,7 +272,8 @@ export default function HistoricalData() {
               Batch CSV Import
             </h3>
             <p className="text-slate-400 text-[11px]">
-              Upload a .csv file with columns: date, day_of_week, attendance, meals_prepared, meals_served, menu, special_event.
+              Record one row per service. Use YYYY-MM-DD dates and count prepared and served meals in the same units.{' '}
+              <a href={import.meta.env.BASE_URL + 'canteen-records-template.csv'} download className="underline text-blue-300">Download blank CSV template</a>
             </p>
 
             {csvStatus && (
@@ -287,6 +281,11 @@ export default function HistoricalData() {
                 csvStatus.type === 'success' ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300' : 'bg-rose-500/10 border-rose-500/30 text-rose-300'
               }`}>
                 {csvStatus.message}
+                {csvStatus.errors?.length > 0 && (
+                  <details className="mt-1"><summary>View skipped rows</summary>
+                    <ul>{csvStatus.errors.map(error => <li key={error}>{error}</li>)}</ul>
+                  </details>
+                )}
               </div>
             )}
 
@@ -335,7 +334,7 @@ export default function HistoricalData() {
                 className="bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-300"
               >
                 <option value="ALL">All Days</option>
-                {["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"].map(d => (
+                {["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"].map(d => (
                   <option key={d} value={d}>{d}</option>
                 ))}
               </select>
@@ -381,7 +380,7 @@ export default function HistoricalData() {
                         </span>
                       ) : (
                         <span className="bg-emerald-500/10 text-emerald-400 text-[10px] px-1.5 py-0.5 rounded border border-emerald-500/20 font-mono">
-                          Manual
+                          Entered
                         </span>
                       )}
                     </td>

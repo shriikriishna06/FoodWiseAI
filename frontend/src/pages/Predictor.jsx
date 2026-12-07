@@ -15,7 +15,7 @@ export default function Predictor() {
   const [formData, setFormData] = useState({
     expected_attendance: 900,
     day_of_week: "Monday",
-    menu: "Rice, Sambar, Chicken Curry, Vegetable Subzi",
+    menu: "Rice, Sambar, Chicken Curry, Veg Subzi",
     safety_buffer: 5.0,
     special_event: "No"
   });
@@ -30,7 +30,6 @@ export default function Predictor() {
 
   const days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
   const menus = [
-    "Rice, Sambar, Chicken Curry, Vegetable Subzi",
     "Rice, Sambar, Chicken Curry, Veg Subzi",
     "Rice, Rasam, Fish Fry, Potato Poriyal",
     "Chapati, Dal Tadka, Mix Veg, Curd Rice",
@@ -58,13 +57,13 @@ export default function Predictor() {
         expected_attendance: parseInt(formData.expected_attendance) || 0,
         day_of_week: formData.day_of_week,
         menu: formData.menu,
-        safety_buffer: parseFloat(formData.safety_buffer) || 5.0,
+        safety_buffer: Number(formData.safety_buffer),
         special_event: formData.special_event
       };
 
       const res = await runPredictor(payload);
       setResult(res);
-      if (res.recommended_preparation) {
+      if (res.recommended_preparation != null) {
         setModifyQty(res.recommended_preparation);
       }
     } catch (err) {
@@ -77,8 +76,10 @@ export default function Predictor() {
   const handleDecision = async (decision, finalQty = null, reason = null) => {
     if (!result?.recommendation_id) return;
     try {
-      await submitHumanDecision(result.recommendation_id, decision, finalQty, reason);
-      setDecisionState(decision);
+      const saved = await submitHumanDecision(result.recommendation_id, decision, finalQty, reason);
+      setDecisionState(saved.recommendation);
+      setShowModifyInput(false);
+      setShowRejectInput(false);
       setShowModifyInput(false);
       setShowRejectInput(false);
     } catch (err) {
@@ -167,8 +168,9 @@ export default function Predictor() {
               </div>
               <input
                 type="range"
-                min="1.0"
-                max="12.0"
+                aria-label="Extra meals buffer percentage"
+                min="0"
+                max="20"
                 step="0.5"
                 value={formData.safety_buffer}
                 onChange={(e) => setFormData({ ...formData, safety_buffer: parseFloat(e.target.value) })}
@@ -225,7 +227,10 @@ export default function Predictor() {
             </div>
           )}
 
-          {result && (
+          {result?.status === 'insufficient_data' && (
+            <p role="status" className="p-5 text-sm text-amber-300">{result.message} Add a record in Canteen Records.</p>
+          )}
+          {result?.status === 'success' && (
             <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg space-y-5">
               {/* Calculated Outputs */}
               <div>
@@ -242,7 +247,7 @@ export default function Predictor() {
                   <div className="bg-blue-500/10 border border-blue-500/30 p-4 rounded-xl text-center">
                     <p className="text-[11px] font-bold text-blue-400 tracking-wider uppercase">Expected to be served</p>
                     <p className="text-3xl font-extrabold text-blue-300 mt-1">{result.estimated_consumption}</p>
-                    <p className="text-[10px] text-blue-400/80 font-medium mt-0.5">meals expected eaten</p>
+                    <p className="text-[10px] text-blue-400/80 font-medium mt-0.5">estimated servings</p>
                   </div>
 
                   <div className="bg-amber-500/10 border border-amber-500/30 p-4 rounded-xl text-center">
@@ -268,6 +273,9 @@ export default function Predictor() {
                   includes a {result.safety_buffer}% buffer ({result.expected_surplus} extra meals).
                 </p>
                 <p className="text-slate-400 leading-relaxed">
+                  {result.prediction_method === 'random_forest' ? 'Random Forest forecast' : 'Historical rate estimate'}. {result.demo_record_count} of {result.historical_records} records are demo data.
+                </p>
+                <p className="text-slate-400 leading-relaxed">
                   This is an estimate, not a guarantee. Review it against today's conditions before preparing food.
                 </p>
               </div>
@@ -284,7 +292,7 @@ export default function Predictor() {
 
                 {decisionState ? (
                   <div className="bg-slate-900 p-3 rounded-lg border border-slate-800 text-xs text-slate-200 flex items-center justify-between">
-                    <span>Decision Recorded: <strong className="text-emerald-400">{decisionState}</strong></span>
+                    <span>Decision Recorded: <strong className="text-emerald-400">{decisionState.final_decision}</strong>{decisionState.final_quantity != null && ` (${decisionState.final_quantity} meals)`}</span>
                     <button
                       onClick={() => setDecisionState(null)}
                       className="text-slate-400 hover:text-slate-200 underline text-[11px]"
@@ -334,11 +342,13 @@ export default function Predictor() {
                       <input
                         type="number"
                         value={modifyQty}
-                        onChange={(e) => setModifyQty(parseInt(e.target.value) || 0)}
+                        min="0"
+                        onChange={(e) => setModifyQty(e.target.value)}
                         className="bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-100 font-bold w-full"
                       />
                       <button
-                        onClick={() => handleDecision("MODIFY", modifyQty)}
+                        disabled={modifyQty === "" || !Number.isInteger(Number(modifyQty)) || Number(modifyQty) < 0}
+                        onClick={() => handleDecision("MODIFY", Number(modifyQty))}
                         className="bg-blue-500 text-slate-950 font-bold px-4 py-1.5 rounded-lg shrink-0"
                       >
                         Confirm Modify

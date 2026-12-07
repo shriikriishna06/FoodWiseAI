@@ -38,7 +38,9 @@ export async function createHistoricalRecord(payload) {
   });
   if (!res.ok) {
     const errData = await res.json();
-    throw new Error(errData.detail || "Failed to create record");
+    const detail = errData.detail;
+    const message = Array.isArray(detail) ? detail.map(error => error.msg).join(" ") : detail;
+    throw new Error(message || "Failed to create record");
   }
   return await res.json();
 }

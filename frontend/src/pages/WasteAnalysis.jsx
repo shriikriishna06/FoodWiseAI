@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   TrendingDown,
+  Sparkles,
   Send,
   BarChart3,
   AlertTriangle,
