@@ -3,17 +3,19 @@ import csv
 import json
 import logging
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from typing import List, Optional
 from fastapi import FastAPI, Depends, HTTPException, UploadFile, File, Response
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import ValidationError
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.database import Base, engine, get_db, SessionLocal
 from app.models import User, CanteenRecord, Recommendation
 from app.schemas import (
     CanteenRecordCreate,
-    CanteenRecordResponse,
+    ImportedCanteenRecord,
     PredictRequest,
     DecisionRequest,
     WasteQueryRequest
@@ -164,7 +166,7 @@ def get_dashboard_stats(db: Session = Depends(get_db)):
         },
         "latest_recommendation": latest_rec,
         "recent_records": recent_formatted,
-        "is_demo": True
+        "is_demo": bool(records) and all(r.is_demo for r in records)
     }
 
 @app.post("/api/predict")
@@ -223,7 +225,7 @@ def predict_demand(payload: PredictRequest, db: Session = Depends(get_db)):
         evidence=evidence_str,
         waste_risk=res["waste_risk"],
         final_decision="PENDING",
-        final_quantity=res["recommended_preparation"]
+        final_quantity=None
     )
     db.add(rec_entry)
     db.commit()
@@ -278,68 +280,51 @@ def create_record(payload: CanteenRecordCreate, db: Session = Depends(get_db)):
 
 @app.post("/api/records/import-csv")
 async def import_csv_records(file: UploadFile = File(...), db: Session = Depends(get_db)):
-    if not file.filename.endswith(".csv"):
-        raise HTTPException(status_code=400, detail="Uploaded file must be a CSV file.")
-    
-    content = await file.read()
+    if not (file.filename or "").lower().endswith(".csv"):
+        raise HTTPException(status_code=400, detail="Upload a CSV file.")
     try:
-        decoded = content.decode("utf-8")
-        reader = csv.DictReader(io.StringIO(decoded))
-        imported_count = 0
-        errors = []
-        
-        for idx, row in enumerate(reader, start=1):
+        decoded = (await file.read()).decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise HTTPException(status_code=400, detail="Save the CSV with UTF-8 encoding.") from None
+
+    reader = csv.DictReader(io.StringIO(decoded, newline=""), strict=True)
+    imported_count = 0
+    errors = []
+    try:
+        required = {"date", "attendance", "meals_prepared", "meals_served"}
+        missing = required.difference(reader.fieldnames or [])
+        if missing:
+            raise HTTPException(status_code=400, detail=f"Missing CSV columns: {', '.join(sorted(missing))}.")
+        for row in reader:
             try:
-                date = row["date"].strip()
-                day = row.get("day_of_week", "Monday").strip()
-                attendance = int(row["attendance"])
-                prepared = int(row["meals_prepared"])
-                served = int(row["meals_served"])
-                menu = row.get("menu", "Standard Meal").strip()
-                special = row.get("special_event", "No").strip()
-
-                if attendance < 0 or prepared < 0 or served < 0:
-                    errors.append(f"Row {idx}: Numerical values cannot be negative.")
-                    continue
-                if served > prepared:
-                    errors.append(f"Row {idx}: Served ({served}) exceeds Prepared ({prepared}).")
-                    continue
-
-                wasted = prepared - served
-                record = CanteenRecord(
-                    date=date,
-                    day_of_week=day,
-                    attendance=attendance,
-                    meals_prepared=prepared,
-                    meals_served=served,
-                    meals_wasted=wasted,
-                    menu=menu,
-                    special_event=special,
-                    is_demo=False
-                )
-                db.add(record)
-                imported_count += 1
-            except Exception as e:
-                errors.append(f"Row {idx}: Invalid data format ({str(e)})")
-
-        db.commit()
-        return {
-            "message": f"Successfully imported {imported_count} records.",
-            "imported_count": imported_count,
-            "errors": errors
-        }
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=f"Failed to parse CSV file: {str(e)}")
+                values = {key: value.strip() for key, value in row.items() if key and value is not None}
+                if None in row:
+                    raise ValueError("Unexpected extra columns. Quote menu names containing commas.")
+                values.setdefault("menu", "Standard Meal")
+                entry = ImportedCanteenRecord.model_validate(values)
+            except ValidationError as exc:
+                errors.append(f"Line {reader.line_num}: {exc.errors()[0]['msg']}")
+                continue
+            except ValueError as exc:
+                errors.append(f"Line {reader.line_num}: {exc}")
+                continue
+            db.add(CanteenRecord(**entry.model_dump(), meals_wasted=entry.meals_prepared - entry.meals_served))
+            imported_count += 1
+    except csv.Error as exc:
+        db.rollback()
+        raise HTTPException(status_code=400, detail=f"Malformed CSV near line {reader.line_num}: {exc}") from None
+    db.commit()
+    return {"message": f"Imported {imported_count} records.", "imported_count": imported_count, "errors": errors}
 
 @app.get("/api/records/export-csv")
 def export_csv_records(db: Session = Depends(get_db)):
     records = db.query(CanteenRecord).order_by(CanteenRecord.date.asc()).all()
     output = io.StringIO()
     writer = csv.writer(output)
-    writer.writerow(["id", "date", "day_of_week", "attendance", "meals_prepared", "meals_served", "meals_wasted", "menu", "special_event"])
+    writer.writerow(["id", "date", "day_of_week", "attendance", "meals_prepared", "meals_served", "meals_wasted", "menu", "special_event", "is_demo"])
     
     for r in records:
-        writer.writerow([r.id, r.date, r.day_of_week, r.attendance, r.meals_prepared, r.meals_served, r.meals_wasted, r.menu, r.special_event])
+        writer.writerow([r.id, r.date, r.day_of_week, r.attendance, r.meals_prepared, r.meals_served, r.meals_wasted, r.menu, r.special_event, r.is_demo])
 
     output.seek(0)
     return Response(content=output.getvalue(), media_type="text/csv", headers={"Content-Disposition": "attachment; filename=canteen_records.csv"})
@@ -408,9 +393,20 @@ def ask_waste_analysis(payload: WasteQueryRequest, db: Session = Depends(get_db)
 
 @app.get("/api/reports/weekly")
 def get_weekly_report(db: Session = Depends(get_db)):
-    summary = build_records_summary(db)
-    if summary["total_records"] == 0:
-        return {"message": "No historical records available for weekly report."}
+    # Older imports could contain arbitrary date strings. Only calendar dates
+    # can be assigned to a reporting week.
+    dated_records = db.query(CanteenRecord).filter(
+        func.date(CanteenRecord.date, "+0 days") == CanteenRecord.date,
+        CanteenRecord.date >= "0001-01-01",
+    )
+    latest = dated_records.order_by(CanteenRecord.date.desc()).first()
+    if latest is None:
+        return {"message": "Add a dated canteen record to generate a weekly report."}
+    last_date = date.fromisoformat(latest.date)
+    start = last_date - timedelta(days=last_date.weekday())
+    end = date.fromordinal(min(start.toordinal() + 6, date.max.toordinal()))
+    records = dated_records.filter(CanteenRecord.date.between(start.isoformat(), end.isoformat())).all()
+    summary = build_records_summary(records)
 
     summary_payload = {
         "metrics": {
@@ -427,7 +423,13 @@ def get_weekly_report(db: Session = Depends(get_db)):
 
     provider = get_ai_provider()
     report = provider.generate_weekly_report(summary_payload)
-    return report
+    return {
+        **report,
+        "period_start": start,
+        "period_end": end,
+        "record_count": len(records),
+        "demo_record_count": sum(bool(r.is_demo) for r in records),
+    }
 
 @app.get("/api/recommendations")
 def get_recommendations(db: Session = Depends(get_db)):
@@ -436,21 +438,19 @@ def get_recommendations(db: Session = Depends(get_db)):
 
 @app.post("/api/recommendations/{id}/decision")
 def submit_human_decision(id: int, payload: DecisionRequest, db: Session = Depends(get_db)):
-    rec = db.query(Recommendation).filter(Recommendation.id == id).first()
-    if not rec:
+    recommendation = db.query(Recommendation).filter(Recommendation.id == id)
+    quantity = payload.final_quantity if payload.decision == "MODIFY" else None
+    if payload.decision == "ACCEPT":
+        quantity = Recommendation.recommended_preparation
+    updated = recommendation.update({
+        Recommendation.final_decision: payload.decision,
+        Recommendation.final_quantity: quantity,
+        Recommendation.rejection_reason: payload.rejection_reason if payload.decision == "REJECT" else None,
+    }, synchronize_session=False)
+    if not updated:
         raise HTTPException(status_code=404, detail="Recommendation record not found")
-
-    rec.final_decision = payload.decision
-    if payload.decision == "MODIFY" and payload.final_quantity is not None:
-        rec.final_quantity = payload.final_quantity
-    elif payload.decision == "ACCEPT":
-        rec.final_quantity = rec.recommended_preparation
-    
-    if payload.decision == "REJECT" and payload.rejection_reason:
-        rec.rejection_reason = payload.rejection_reason
-
     db.commit()
-    db.refresh(rec)
+    rec = recommendation.one()
     return {
         "message": f"Recommendation #{id} decision updated to {payload.decision}.",
         "recommendation": rec

@@ -20,7 +20,8 @@ def calculate_demand_estimate(
     """
     records = db.query(CanteenRecord).all()
     
-    if len(records) == 0 and not (manual_avg_attendance and manual_avg_served):
+    has_manual_rate = manual_avg_attendance is not None and manual_avg_attendance > 0 and manual_avg_served is not None
+    if not has_manual_rate and not any(record.attendance > 0 for record in records):
         return {
             "status": "insufficient_data",
             "message": "Insufficient historical data for a data-based recommendation.",
@@ -28,7 +29,7 @@ def calculate_demand_estimate(
             "recommended_preparation": 0,
             "expected_surplus": 0,
             "safety_buffer": safety_buffer,
-            "explanation": "No historical canteen records were found in the database. Please populate records or run in Demo Mode.",
+            "explanation": "A historical attendance count greater than zero is required to estimate demand.",
             "assumptions": "N/A",
             "uncertainty": "High uncertainty due to zero historical baseline.",
             "suggested_action": "Add historical canteen data or reset Demo Mode dataset to enable AI estimation.",
@@ -36,15 +37,15 @@ def calculate_demand_estimate(
         }
 
     # Calculate baseline historical consumption rate
-    if manual_avg_attendance and manual_avg_served and manual_avg_attendance > 0:
+    if has_manual_rate:
         hist_avg_attendance = manual_avg_attendance
         hist_avg_served = manual_avg_served
-        hist_avg_waste = manual_avg_waste or max(0, hist_avg_attendance - hist_avg_served)
+        hist_avg_waste = manual_avg_waste if manual_avg_waste is not None else 0
         consumption_rate = hist_avg_served / hist_avg_attendance
         data_source_desc = f"provided manual inputs (Avg Attendance: {manual_avg_attendance}, Avg Served: {manual_avg_served})"
     else:
         day_records = [r for r in records if r.day_of_week.lower() == day_of_week.lower()]
-        target_records = day_records if len(day_records) >= 3 else records
+        target_records = day_records if len(day_records) >= 3 and any(r.attendance > 0 for r in day_records) else records
         
         total_attendance = sum(r.attendance for r in target_records)
         total_served = sum(r.meals_served for r in target_records)
@@ -54,17 +55,17 @@ def calculate_demand_estimate(
         hist_avg_served = total_served / len(target_records) if target_records else 1
         hist_avg_waste = total_wasted / len(target_records) if target_records else 0
         
-        consumption_rate = total_served / total_attendance if total_attendance > 0 else 0.90
+        consumption_rate = total_served / total_attendance
         
-        scope = f"historical {day_of_week}s ({len(day_records)} records)" if len(day_records) >= 3 else f"overall {len(records)} canteen records"
+        scope = f"historical {day_of_week}s ({len(day_records)} records)" if target_records is day_records else f"overall {len(records)} canteen records"
         data_source_desc = f"analyzed {scope}"
 
     # Ensure reasonable consumption rate bounds
-    consumption_rate = max(0.60, min(0.99, consumption_rate))
+    consumption_rate = max(0.0, min(1.0, consumption_rate))
     consumption_rate_pct = round(consumption_rate * 100, 1)
 
     model_result = None
-    if not (manual_avg_attendance and manual_avg_served) and len(records) >= MIN_TRAINING_RECORDS:
+    if not has_manual_rate and len(records) >= MIN_TRAINING_RECORDS:
         model_result = predict_served_meals(
             records=records,
             expected_attendance=expected_attendance,
@@ -87,7 +88,7 @@ def calculate_demand_estimate(
         data_source_desc = (
             f"{data_source_desc}; using the historical-rate baseline because "
             f"fewer than {MIN_TRAINING_RECORDS} records are available"
-            if not (manual_avg_attendance and manual_avg_served)
+            if not has_manual_rate
             else data_source_desc
         )
 
@@ -179,6 +180,7 @@ def calculate_demand_estimate(
         "prediction_model": model_result["prediction_model"] if model_result else None,
         "training_records": model_result["training_records"] if model_result else 0,
         "historical_records": len(records),
+        "demo_record_count": sum(bool(record.is_demo) for record in records),
         "validation_mae": model_result["validation_mae"] if model_result else None,
         "baseline_mae": model_result["baseline_mae"] if model_result else None,
         "trained_on_synthetic_data": model_result["trained_on_synthetic_data"] if model_result else None,

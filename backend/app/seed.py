@@ -37,9 +37,8 @@ def seed_database():
             for r in demo_records:
                 record_obj = CanteenRecord(**r)
                 db.add(record_obj)
-            db.commit()
-
             seed_recommendations(db)
+        db.commit()
 
     finally:
         db.close()
@@ -94,12 +93,9 @@ def seed_recommendations(db: Session):
 
     for rec in recs:
         db.add(Recommendation(**rec))
-    db.commit()
 
 def reset_demo_database(db: Session):
-    db.query(CanteenRecord).delete()
-    db.query(Recommendation).delete()
-    db.commit()
+    db.query(CanteenRecord).filter(CanteenRecord.is_demo.is_(True)).delete()
 
     demo_records = generate_synthetic_demo_records(100)
     for r in demo_records:
@@ -107,4 +103,4 @@ def reset_demo_database(db: Session):
     
     seed_recommendations(db)
     db.commit()
-    return {"message": "Demo database successfully reset with 100 synthetic records.", "record_count": 100}
+    return {"message": "Refreshed 100 synthetic records. Saved manager decisions and entered records were preserved.", "record_count": db.query(CanteenRecord).count()}

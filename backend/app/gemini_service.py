@@ -219,14 +219,10 @@ class GeminiService:
             "ai_provider": "fallback",
             "ai_model": None,
             "status_notice": "Google Gemini API is currently unavailable. Displaying deterministic engine calculation.",
-            "explanation": (
-                f"Based on historical data for {day}, the meal consumption rate is {context.get('consumption_rate_pct')}%. "
-                f"Multiplying by expected attendance ({context.get('expected_attendance')} students) yields an estimated consumption of {context.get('estimated_consumption')} meals. "
-                f"Adding a {context.get('safety_buffer')}% safety buffer results in a recommended preparation of {context.get('recommended_preparation')} meals."
-            ),
+            "explanation": context["explanation"],
             "evidence": [
                 f"Expected attendance: {context.get('expected_attendance')} students",
-                f"Historical consumption rate: {context.get('consumption_rate_pct')}%",
+                f"Estimated share of attendance served: {context.get('consumption_rate_pct')}%",
                 f"Safety buffer: {context.get('safety_buffer')}%"
             ],
             "assumptions": [

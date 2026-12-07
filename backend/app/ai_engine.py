@@ -1,14 +1,13 @@
 import json
-from typing import Dict, Any
+from typing import Dict, Any, Sequence
 from sqlalchemy.orm import Session
 from app.models import CanteenRecord
 from app.ai_provider import get_ai_provider
 
-def build_records_summary(db: Session) -> Dict[str, Any]:
+def build_records_summary(records: Sequence[CanteenRecord]) -> Dict[str, Any]:
     """
     Constructs structured statistics from database canteen records to feed into AI Provider.
     """
-    records = db.query(CanteenRecord).all()
     if not records:
         return {
             "total_records": 0,
@@ -67,7 +66,7 @@ def generate_waste_analysis_answer(db: Session, query: str) -> Dict[str, Any]:
     """
     Answers AI waste analysis questions using active AI provider grounded in actual DB context.
     """
-    summary = build_records_summary(db)
+    summary = build_records_summary(db.query(CanteenRecord).all())
     if summary["total_records"] == 0:
         return {
             "answer": "There is not enough historical data in the system to answer this question accurately.",

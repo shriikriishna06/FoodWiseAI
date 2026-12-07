@@ -294,3 +294,87 @@ def test_ai_provider_status_endpoint():
     data = response.json()
     assert "provider" in data
     assert "display_label" in data
+
+def test_weekly_report_uses_latest_calendar_week_only():
+    for day, prepared in [("2026-09-06", 600), ("2026-09-07", 80), ("2026-09-13", 120)]:
+        response = client.post("/api/records", json={
+            "date": day, "attendance": prepared, "meals_prepared": prepared,
+            "meals_served": prepared - 2, "menu": "Lunch",
+        })
+        assert response.status_code == 200
+    report = client.get("/api/reports/weekly").json()
+    assert (report["period_start"], report["period_end"]) == ("2026-09-07", "2026-09-13")
+    assert report["record_count"] == 2
+    assert report["demo_record_count"] == 0
+    assert report["metrics"]["total_prepared"] == 200
+    assert report["metrics"]["total_wasted"] == 4
+    assert client.get("/api/waste-analysis").json()["summary"]["total_prepared"] == 3400
+
+
+def test_weekly_report_handles_legacy_invalid_dates():
+    with TestingSessionLocal() as db:
+        db.query(CanteenRecord).update({"date": "not a date"})
+        db.commit()
+    assert "message" in client.get("/api/reports/weekly").json()
+
+
+def test_import_checks_dates_preserves_source_and_explains_skipped_rows():
+    csv_text = (
+        "date,day_of_week,attendance,meals_prepared,meals_served,is_demo\n"
+        "2026-09-06,,10,10,7,true\n"
+        "2026-09-06,Monday,10,10,7,false\n"
+        "2026-02-30,,10,10,7,false\n"
+        "2026-09-07,,10,5,7,false\n"
+    )
+    response = client.post("/api/records/import-csv", files={
+        "file": ("log.CSV", csv_text.encode("utf-8-sig"), "text/csv"),
+    })
+    assert response.status_code == 200
+    assert response.json()["imported_count"] == 1
+    assert len(response.json()["errors"]) == 3
+    assert "Sunday" in response.json()["errors"][0]
+    record = client.get("/api/records").json()[0]
+    assert record["day_of_week"] == "Sunday" and record["is_demo"] is True
+    assert "is_demo" in client.get("/api/records/export-csv").text.splitlines()[0]
+    bad = client.post("/api/records/import-csv", files={"file": ("bad.csv", "date,attendance\n")})
+    assert bad.status_code == 400
+
+
+def test_reset_preserves_entered_records_and_saved_decisions():
+    created = client.post("/api/records", json={
+        "date": "2026-12-01", "attendance": 200, "meals_prepared": 180,
+        "meals_served": 145, "menu": "Rice",
+    }).json()
+    assert created["day_of_week"] == "Tuesday"
+    result = client.post("/api/predict", json={"expected_attendance": 120, "day_of_week": "Monday", "menu": "Rice"}).json()
+    path = f"/api/recommendations/{result['recommendation_id']}/decision"
+    assert client.post(path, json={"decision": "MODIFY", "final_quantity": 88}).status_code == 200
+    for _ in range(2):
+        assert client.post("/api/demo/reset").json()["record_count"] == 101
+    records = client.get("/api/records").json()
+    assert [(r["id"], r["meals_served"]) for r in records if not r["is_demo"]] == [(created["id"], 145)]
+    assert client.get("/api/recommendations").json()[0]["final_quantity"] == 88
+
+
+def test_decision_changes_replace_previous_quantity_and_reason():
+    plan = client.post("/api/predict", json={"expected_attendance": 80, "day_of_week": "Monday", "menu": "Rice", "safety_buffer": 0}).json()
+    assert plan["estimated_consumption"] == plan["recommended_preparation"]
+    path = f"/api/recommendations/{plan['recommendation_id']}/decision"
+    for invalid in [{"decision": "MODIFY"}, {"decision": "MODIFY", "final_quantity": -1}]:
+        assert client.post(path, json=invalid).status_code == 422
+    rejected = client.post(path, json={"decision": "REJECT", "rejection_reason": "Closed"}).json()["recommendation"]
+    assert rejected["final_quantity"] is None
+    modified = client.post(path, json={"decision": "MODIFY", "final_quantity": 0}).json()["recommendation"]
+    assert modified["final_quantity"] == 0 and modified["rejection_reason"] is None
+    accepted = client.post(path, json={"decision": "ACCEPT"}).json()["recommendation"]
+    assert accepted["final_quantity"] == plan["recommended_preparation"]
+
+
+@pytest.mark.parametrize("served", [0, 20, 100])
+def test_small_sample_estimate_uses_observed_rate(served):
+    with TestingSessionLocal() as db:
+        db.query(CanteenRecord).update({"attendance": 100, "meals_served": served})
+        db.commit()
+        result = calculate_demand_estimate(db, 100, "Monday", "Lunch", safety_buffer=0)
+        assert result["estimated_consumption"] == served
+        assert result["prediction_method"] == "historical_rate"
